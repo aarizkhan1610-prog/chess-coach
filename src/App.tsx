@@ -4,6 +4,7 @@ import { useGames, useHydrated, useStorageFault, useStore } from './state/store'
 import { useRoute, Spinner } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileTabBar } from './components/MobileTabBar';
+import { AnalysisBanner } from './components/AnalysisBanner';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { requestPersistence } from './state/pwa';
 import { downloadBackup } from './state/backup';
@@ -258,6 +259,7 @@ export default function App() {
       <main className="main">
         {storageFault && <StorageBanner fault={storageFault} />}
         <UpdateBanner />
+        <AnalysisBanner section={section} />
         {!hydrated ? (
           <div className="row" style={{ padding: 40, justifyContent: 'center' }}>
             <Spinner /> <span className="dim">Loading your data…</span>

@@ -5,7 +5,8 @@ import {
   type AnalysedGame, type AnalysisDepthPreset, type Color,
 } from '../types';
 import { useStore } from '../state/store';
-import { useBatchAnalysis, useEngineStatus } from '../engine/useEngine';
+import { useEngineStatus } from '../engine/useEngine';
+import { analysisJob, useAnalysisJob, type JobState } from '../engine/analysisJob';
 import { buildProfile } from '../coach/weaknesses';
 import { PROVIDERS, fetchGames, ImportError, type Provider } from '../import/providers';
 import { Banner, Card, Spinner, accuracyColor, formatDate, navigate } from '../components/ui';
@@ -29,6 +30,8 @@ const SAMPLE = `[Event "Rated Blitz game"]
 const SMALL_SCREEN = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 
 type Step = 'games' | 'depth' | 'running' | 'done';
+/* The two steps this page decides; the other two follow the analysis job. */
+type LocalStep = Extract<Step, 'games' | 'depth'>;
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 'games', label: 'Your games' },
@@ -38,20 +41,35 @@ const STEPS: { id: Step; label: string }[] = [
 ];
 
 export function ImportPage() {
-  const [step, setStep] = useState<Step>('games');
+  const [localStep, setStep] = useState<LocalStep>('games');
   const [source, setSource] = useState<'account' | 'paste'>('account');
   const [text, setText] = useState('');
   const [heroes, setHeroes] = useState<Record<string, Color>>({});
-  const [results, setResults] = useState<AnalysedGame[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
-  const addGames = useStore((s) => s.addGames);
 
   const engine = useEngineStatus();
-  const { progress, run, cancel, reset } = useBatchAnalysis();
+  /*
+   * The run belongs to the app, not this page, so leaving and coming back
+   * finds it where it is: still going, with its Stop button, or finished,
+   * with its results. Results already looked at before this visit are not
+   * shown again — the page opens fresh. Something finished counts even when
+   * every game failed, so the failures are said rather than swallowed; a run
+   * stopped before anything finished goes back to where it was started from.
+   */
+  const progress = useAnalysisJob();
+  const job = analysisJob();
+  const [seenBefore] = useState(() => {
+    const s = job.getState();
+    return s.unseen ? -1 : s.runId;
+  });
+  const ended = !progress.running && progress.runId !== seenBefore
+    && progress.finished.length + progress.failures.length > 0;
+  const step: Step = progress.running ? 'running' : ended ? 'done' : localStep;
+  useEffect(() => { if (step === 'done') job.markSeen(); }, [step, job]);
 
   const [provider, setProvider] = useState<Provider>('lichess');
   const [username, setUsername] = useState('');
@@ -94,46 +112,8 @@ export function ImportPage() {
     setText((prev) => [prev, ...parts].filter(Boolean).join('\n\n'));
   }
 
-  /*
-   * Finished games are already saved, so what a tab close costs now is the
-   * game in flight and the ones not started. That is still worth a word.
-   */
-  useEffect(() => {
-    if (!progress.running) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [progress.running]);
-
-  /*
-   * Keep the screen on while games are being analysed.
-   *
-   * A phone that locks its screen suspends the page, and the engine with it,
-   * so a ten-minute batch stopped the moment the phone went to sleep. Games
-   * already finished are saved either way; this keeps the rest going. The
-   * browser drops the lock whenever the page is hidden, so it is taken again
-   * on return. Where the API is missing or refused, nothing else changes.
-   */
-  useEffect(() => {
-    if (!progress.running || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let done = false;
-    const acquire = async () => {
-      try { lock = await navigator.wakeLock.request('screen'); } catch { /* refused: carry on */ }
-    };
-    void acquire();
-    const onVisible = () => { if (!done && document.visibilityState === 'visible') void acquire(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      done = true;
-      document.removeEventListener('visibilitychange', onVisible);
-      void lock?.release().catch(() => {});
-    };
-  }, [progress.running]);
-
-  async function startAnalysis() {
-    reset();
-    setStep('running');
+  function startAnalysis() {
+    job.reset();
     /*
      * Newest first, so the first games finished — and saved — are the ones
      * that say most about how you play now. On a phone a full batch can take a
@@ -144,24 +124,15 @@ export function ImportPage() {
     const jobs = [...parsed.games]
       .sort((a, b) => when(b) - when(a))
       .map((g) => ({ parsed: g, hero: heroOf(g) }));
-    /*
-     * Saved one at a time rather than in a batch at the end. `addGames` keys
-     * on the game id, so a game that arrives twice replaces itself instead of
-     * appearing twice, and the order works out the same either way.
-     */
-    const done = await run(jobs, DEPTH_PRESETS[settings.depth].depth, (game) => addGames([game]));
-    setResults(done);
-    // Nothing finished means it was stopped straight away; go back rather than
-    // showing an empty results screen.
-    setStep(done.length ? 'done' : 'depth');
+    // Each game is saved the moment it is finished; see analysisJob.ts.
+    void job.start(jobs, DEPTH_PRESETS[settings.depth].depth);
   }
 
   function startOver() {
     setText('');
     setHeroes({});
-    setResults([]);
     setFetchError(null);
-    reset();
+    job.reset();
     setStep('games');
   }
 
@@ -213,10 +184,10 @@ export function ImportPage() {
         />
       )}
 
-      {step === 'running' && <StepRunning progress={progress} onCancel={cancel} />}
+      {step === 'running' && <StepRunning progress={progress} onCancel={job.cancel} />}
 
       {step === 'done' && (
-        <StepDone results={results} failures={progress.failures} onAgain={startOver} />
+        <StepDone results={progress.finished} failures={progress.failures} onAgain={startOver} />
       )}
     </div>
   );
@@ -424,7 +395,7 @@ function StepDepth(p: {
  * 3. Working
  * ------------------------------------------------------------------ */
 function StepRunning({ progress, onCancel }: {
-  progress: ReturnType<typeof useBatchAnalysis>['progress'];
+  progress: JobState;
   onCancel: () => void;
 }) {
   const pct = progress.positionsTotal
@@ -454,7 +425,7 @@ function StepRunning({ progress, onCancel }: {
       </div>
       <div className="tiny faint" style={{ marginTop: 4 }}>
         {progress.positionsDone.toLocaleString()} of {progress.positionsTotal.toLocaleString()} positions ·
-        Stockfish is running in this tab, so leaving it open keeps things moving.
+        Carry on around the app if you like; it keeps going. Closing the tab stops it.
       </div>
 
       {progress.finished.length > 0 && (
