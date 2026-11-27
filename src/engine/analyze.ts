@@ -28,6 +28,31 @@ export interface AnalyseOptions {
   cache?: Map<string, PositionAnalysis>;
 }
 
+/**
+ * The version of what analyseGame stores, stamped on every game it produces.
+ *
+ * Bump it when a change here would store something different for the same
+ * game: a new field, a changed verdict threshold, motifs detected differently.
+ * Games are kept for good and only ever analysed once, so without a stamp an
+ * old game and a new one look alike, and the app cannot tell which games a
+ * fix has not reached — or offer to re-analyse just those. Changes to what is
+ * worked out from stored games at read time (the profile, the report) need no
+ * bump; they apply to every game the moment they ship.
+ */
+export const ANALYSIS_VERSION = 1;
+
+/** The version that produced a game. Games from before the stamp are version 1. */
+export function analysisVersionOf(game: Pick<AnalysedGame, 'analysisVersion'>): number {
+  return game.analysisVersion ?? 1;
+}
+
+/** Games a newer analysis would store differently, oldest version first. */
+export function outdatedGames<G extends Pick<AnalysedGame, 'analysisVersion'>>(games: G[]): G[] {
+  return games
+    .filter((g) => analysisVersionOf(g) < ANALYSIS_VERSION)
+    .sort((a, b) => analysisVersionOf(a) - analysisVersionOf(b));
+}
+
 export class AnalysisCancelled extends Error {
   constructor() {
     super('Analysis cancelled');
@@ -210,6 +235,7 @@ export async function analyseGame(
     counts,
     depth: opts.depth,
     analysedAt: Date.now(),
+    analysisVersion: ANALYSIS_VERSION,
     startingFen: parsed.startingFen,
   };
 }

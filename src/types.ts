@@ -190,6 +190,12 @@ export interface AnalysedGame {
   counts: Record<Color, Record<MoveVerdict, number>>;
   depth: number;
   analysedAt: number;
+  /**
+   * Which version of the analysis produced this game; see ANALYSIS_VERSION in
+   * engine/analyze.ts. Absent on games stored before it existed, which count
+   * as version 1.
+   */
+  analysisVersion?: number;
   startingFen: string;
 }
 

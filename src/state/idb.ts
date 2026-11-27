@@ -1,12 +1,32 @@
 /**
- * Minimal IndexedDB key/value store used to persist analysed games.
+ * The two IndexedDB stores the app keeps its data in.
  *
- * localStorage is not an option here: one analysed game runs to tens of
- * kilobytes of per-move evaluations and principal variations, so a few dozen
- * games would blow the ~5MB quota.
+ *   chess-coach        / kv     one record per key: the app state, minus games
+ *   chess-coach-games  / games  one record per analysed game, keyed by its id
+ *
+ * localStorage is not an option: one analysed game runs to around fifty
+ * kilobytes of per-move evaluations and lines, so a few dozen would blow its
+ * ~5MB quota.
+ *
+ * Games are records of their own because they are nearly all of the data and
+ * almost never change. They used to sit inside the one state object, which was
+ * written back whole on every change — at 300 games, 8MB rewritten because a
+ * puzzle was solved. Now solving a puzzle writes a few kilobytes, and saving a
+ * game writes that game.
+ *
+ * The games live in a database of their own rather than a second store in the
+ * first one. Adding a store means upgrading the database, and an upgrade waits
+ * for every other open tab to let go of it; a tab still running the old code
+ * never does, and this one would sit on "Loading your data…" until it closed.
+ *
+ * These functions throw. What a failure means — refuse to write, raise the
+ * banner — is decided in persistence.ts, which also tracks the fault below.
  */
-const DB_NAME = 'chess-coach';
-const STORE = 'kv';
+import type { AnalysedGame } from '../types';
+
+/* ------------------------------------------------------------------ *
+ * Faults
+ * ------------------------------------------------------------------ */
 
 /**
  * What has gone wrong with storage, if anything.
@@ -34,7 +54,7 @@ export function subscribeStorageFault(fn: () => void): () => void {
   return () => { watchers.delete(fn); };
 }
 
-function raise(next: Exclude<StorageFault, null>): void {
+export function raiseStorageFault(next: Exclude<StorageFault, null>): void {
   // A read fault outranks a write fault, because it is the one that makes
   // writing unsafe — and once reading has failed, writes are refused anyway.
   if (fault === 'read' || fault === next) return;
@@ -42,71 +62,91 @@ function raise(next: Exclude<StorageFault, null>): void {
   for (const w of [...watchers]) w();
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+/* ------------------------------------------------------------------ *
+ * Opening the databases
+ * ------------------------------------------------------------------ */
 
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
+const KV_DB = 'chess-coach';
+const KV_STORE = 'kv';
+const GAMES_DB = 'chess-coach-games';
+const GAMES_STORE = 'games';
+
+const opened = new Map<string, Promise<IDBDatabase>>();
+
+function openDb(name: string, store: string): Promise<IDBDatabase> {
+  const cached = opened.get(name);
+  if (cached) return cached;
   const opening = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+      if (!req.result.objectStoreNames.contains(store)) req.result.createObjectStore(store);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Never be the tab that holds up a later version's upgrade.
+      db.onversionchange = () => { db.close(); opened.delete(name); };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
-  dbPromise = opening;
+  opened.set(name, opening);
   /*
    * A rejected promise must not be cached. It used to be, so a single failure
    * to open — another tab mid-upgrade, a browser that briefly refuses — made
    * every read and write for the life of the page fail against it.
    */
-  opening.catch(() => { if (dbPromise === opening) dbPromise = null; });
+  opening.catch(() => { if (opened.get(name) === opening) opened.delete(name); });
   return opening;
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await openDb();
+/** Runs `fn` in one transaction and resolves when the transaction commits. */
+async function inTx<T>(
+  name: string, store: string, mode: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest | void,
+): Promise<T> {
+  const db = await openDb(name, store);
   return new Promise<T>((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
-    req.onsuccess = () => resolve(req.result as T);
-    req.onerror = () => reject(req.error);
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    // Resolve on commit, not on the request: a write is only saved once the
+    // transaction has completed.
+    t.oncomplete = () => resolve((req ? req.result : undefined) as T);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error ?? new Error('transaction aborted'));
   });
 }
 
-export const idbStorage = {
-  async getItem(name: string): Promise<string | null> {
-    try {
-      return (await tx<string | undefined>('readonly', (s) => s.get(name))) ?? null;
-    } catch {
-      /*
-       * Still null, because the caller's contract has no third answer — but
-       * the fault is recorded, and every write below is refused from here on.
-       * Returning null quietly was how an unreadable database turned into an
-       * empty one on the next keystroke.
-       */
-      raise('read');
-      return null;
-    }
+/* ------------------------------------------------------------------ *
+ * The two stores
+ * ------------------------------------------------------------------ */
+
+export interface KvBackend {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+export interface GameBackend {
+  all(): Promise<AnalysedGame[]>;
+  /** Puts and deletes in one transaction: all of it is saved, or none. */
+  write(put: AnalysedGame[], remove: string[]): Promise<void>;
+}
+
+export const kvStore: KvBackend = {
+  async get(key) {
+    return (await inTx<string | undefined>(KV_DB, KV_STORE, 'readonly', (s) => s.get(key))) ?? null;
   },
-  async setItem(name: string, value: string): Promise<void> {
-    if (fault === 'read') return;
-    try {
-      await tx('readwrite', (s) => s.put(value, name));
-    } catch {
-      /* Storage may be unavailable in private browsing; the app still works,
-       * but it must stop claiming the session is being saved. */
-      raise('write');
-    }
-  },
-  async removeItem(name: string): Promise<void> {
-    if (fault === 'read') return;
-    try {
-      await tx('readwrite', (s) => s.delete(name));
-    } catch {
-      raise('write');
-    }
-  },
+  set: (key, value) => inTx(KV_DB, KV_STORE, 'readwrite', (s) => { s.put(value, key); }),
+  remove: (key) => inTx(KV_DB, KV_STORE, 'readwrite', (s) => { s.delete(key); }),
+};
+
+export const gameStore: GameBackend = {
+  all: () => inTx<AnalysedGame[]>(GAMES_DB, GAMES_STORE, 'readonly', (s) => s.getAll()),
+  write: (put, remove) =>
+    inTx(GAMES_DB, GAMES_STORE, 'readwrite', (s) => {
+      for (const g of put) s.put(g, g.id);
+      for (const id of remove) s.delete(id);
+    }),
 };
 
 export async function estimateUsage(): Promise<{ usage: number; quota: number } | null> {

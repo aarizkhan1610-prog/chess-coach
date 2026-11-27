@@ -220,6 +220,20 @@ Everything lives in one browser profile, in IndexedDB rather than
 `localStorage`: one analysed game runs to tens of kilobytes of per-move
 evaluations, so a few dozen would blow the 5 MB quota.
 
+Each analysed game is a record of its own (database `chess-coach-games`), and
+everything else — settings, puzzle progress, training — is one small object
+(`chess-coach-v2` in `chess-coach`). Games are nearly all of the data and
+almost never change; when they lived inside that one object, it was written
+back whole on every change, 8 MB at 300 games because a puzzle was solved. Now
+a save writes the few kilobytes of state plus only the games that changed
+(`src/state/persistence.ts`). Data saved by older versions is moved over the
+first time a newer one opens, and the old copy is removed only once the new one
+is written.
+
+Every game also carries the version of the analysis that produced it
+(`ANALYSIS_VERSION` in `src/engine/analyze.ts`), so when the analysis changes,
+the games it has not reached can be found and re-analysed.
+
 Because that is the only copy, three things guard it:
 
 - **Backup and restore**, in Settings. The export used to have no counterpart,

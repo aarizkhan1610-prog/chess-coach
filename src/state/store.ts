@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 import type { AnalysedGame, AnalysisDepthPreset, MotifTag, Puzzle, PuzzleProgress } from '../types';
-import { getStorageFault, idbStorage, subscribeStorageFault, type StorageFault } from './idb';
+import { gameStore, getStorageFault, kvStore, raiseStorageFault, subscribeStorageFault, type StorageFault } from './idb';
+import { splitStorage } from './persistence';
 import { newProgress, review, updateSolverRating } from '../coach/srs';
 import { logged, type TrainingKind, type TrainingRecord } from '../coach/progress';
 
@@ -211,8 +212,18 @@ export const useStore = create<AppState>()(
         })),
     }),
     {
-      name: 'chess-coach-v1',
-      storage: createJSONStorage(() => idbStorage),
+      /*
+       * v2 since games moved to records of their own (see persistence.ts). A
+       * new name rather than the old one reused, so a tab still running the
+       * old code never reads a state object with the games missing from it.
+       */
+      name: 'chess-coach-v2',
+      storage: splitStorage<AppState>({
+        kv: kvStore,
+        games: gameStore,
+        fault: getStorageFault,
+        raise: raiseStorageFault,
+      }),
       version: 1,
     },
   ),
