@@ -3,6 +3,7 @@ import { ChartColumn, Download, GraduationCap, Settings, Target } from 'lucide-r
 import { useGames, useHydrated, useStorageFault, useStore } from './state/store';
 import { useRoute, Spinner } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { MobileTabBar } from './components/MobileTabBar';
 import { downloadBackup } from './state/backup';
 import { CoachPage } from './pages/Coach';
 
@@ -118,6 +119,9 @@ export default function App() {
     document.documentElement.dataset.theme = settings.theme;
     // Settings saved before boards had themes carry none; they get the default.
     document.documentElement.dataset.board = settings.board ?? 'green';
+    // The phone's browser and status bars match the page rather than a default white.
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', settings.theme === 'light' ? '#f3f1ec' : '#161512');
   }, [settings.theme, settings.board]);
 
   // Cmd/Ctrl+B, as in most editors. Ignored while typing.
@@ -201,6 +205,13 @@ export default function App() {
           {'\u2630'}
         </button>
       )}
+
+      <MobileTabBar
+        section={section}
+        route={route}
+        coachBadge={weaknessCount}
+        reportBadge={games.length}
+      />
 
       <main className="main">
         {storageFault && <StorageBanner fault={storageFault} />}

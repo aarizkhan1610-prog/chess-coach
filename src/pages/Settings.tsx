@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGames, useStore } from '../state/store';
 import { downloadBackup, readBackup, type BackupState } from '../state/backup';
-import { Card, Banner, navigate } from '../components/ui';
+import { Card, Banner, ConfirmButton, navigate } from '../components/ui';
 import { DEPTH_PRESETS, type AnalysisDepthPreset } from '../types';
 import { estimateUsage } from '../state/idb';
 import { STARTER_PUZZLES } from '../coach/starterPuzzles';
@@ -173,13 +173,13 @@ export function SettingsPage() {
             <div className="row wrap">
               <button className="btn sm" onClick={exportData}>Export a backup</button>
               <button className="btn sm" onClick={() => restoreRef.current?.click()}>Restore a backup</button>
-              <button
-                className="btn sm danger"
+              <ConfirmButton
+                label="Delete all games"
                 disabled={!games.length}
-                onClick={() => { if (confirm(`Delete all ${games.length} games? This cannot be undone.`)) clearGames(); }}
-              >
-                Delete all games
-              </button>
+                question={`Delete all ${games.length} games? This cannot be undone.`}
+                confirmLabel="Delete them"
+                onConfirm={clearGames}
+              />
               <input
                 ref={restoreRef}
                 type="file"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { parsePgn, heroFor, type ParsedGame } from '../chess/pgn';
+import { parsePgn, heroFor, playedAtFrom, type ParsedGame } from '../chess/pgn';
 import {
   DEPTH_PRESETS, MOTIF_META, estimateSeconds, formatDuration,
   type AnalysedGame, type AnalysisDepthPreset, type Color,
@@ -24,6 +24,9 @@ const SAMPLE = `[Event "Rated Blitz game"]
 1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nxe5 Nxe5 5. d4 Bxd4 6. Qxd4 Qf6 7. Qxe5+ Qxe5
 8. Nc3 d6 9. O-O Nf6 10. f4 Qe7 11. e5 dxe5 12. fxe5 Ng4 13. Bf4 O-O 14. h3 Nh6
 15. Nd5 Qd7 16. Bxh6 gxh6 17. Nf6+ Kg7 18. Nxd7 Bxd7 0-1`;
+
+/* Read once: a phone does not turn into a laptop mid-import. */
+const SMALL_SCREEN = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 
 type Step = 'games' | 'depth' | 'running' | 'done';
 
@@ -102,10 +105,45 @@ export function ImportPage() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [progress.running]);
 
+  /*
+   * Keep the screen on while games are being analysed.
+   *
+   * A phone that locks its screen suspends the page, and the engine with it,
+   * so a ten-minute batch stopped the moment the phone went to sleep. Games
+   * already finished are saved either way; this keeps the rest going. The
+   * browser drops the lock whenever the page is hidden, so it is taken again
+   * on return. Where the API is missing or refused, nothing else changes.
+   */
+  useEffect(() => {
+    if (!progress.running || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let done = false;
+    const acquire = async () => {
+      try { lock = await navigator.wakeLock.request('screen'); } catch { /* refused: carry on */ }
+    };
+    void acquire();
+    const onVisible = () => { if (!done && document.visibilityState === 'visible') void acquire(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      done = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release().catch(() => {});
+    };
+  }, [progress.running]);
+
   async function startAnalysis() {
     reset();
     setStep('running');
-    const jobs = parsed.games.map((g) => ({ parsed: g, hero: heroOf(g) }));
+    /*
+     * Newest first, so the first games finished — and saved — are the ones
+     * that say most about how you play now. On a phone a full batch can take a
+     * while, and the coach has something current to work with long before the
+     * end. Undated games go last, in the order they were given.
+     */
+    const when = (g: ParsedGame) => g.meta.playedAt ?? playedAtFrom(g.meta.date, null) ?? -Infinity;
+    const jobs = [...parsed.games]
+      .sort((a, b) => when(b) - when(a))
+      .map((g) => ({ parsed: g, hero: heroOf(g) }));
     /*
      * Saved one at a time rather than in a batch at the end. `addGames` keys
      * on the game id, so a game that arrives twice replaces itself instead of
@@ -342,7 +380,10 @@ function StepDepth(p: {
       <Card title="How carefully should I look?">
         <div className="small dim" style={{ marginBottom: 14 }}>
           Deeper analysis finds subtler mistakes but takes longer. Estimates are for your
-          {' '}{p.gameCount} game{p.gameCount === 1 ? '' : 's'}.
+          {' '}{p.gameCount} game{p.gameCount === 1 ? '' : 's'}, newest first.
+          {/* Honest about where the estimates come from. */}
+          {SMALL_SCREEN && <> They are measured on a laptop; a phone can take a few times longer, and keeps the
+            screen on while it works.</>}
         </div>
         <div className="depth-grid">
           {(Object.keys(DEPTH_PRESETS) as AnalysisDepthPreset[]).map((k) => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow } from '../components/Board';
 import {
@@ -20,6 +20,7 @@ export function GameReviewPage({ gameId }: { gameId: string }) {
   const settings = useStore((s) => s.settings);
   const setHero = useStore((s) => s.setHero);
   const [ply, setPly] = useState(-1);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [flipped, setFlipped] = useState(false);
   /**
    * The side panel used to stack accuracy, mistakes and the move list at once.
@@ -127,7 +128,30 @@ export function GameReviewPage({ gameId }: { gameId: string }) {
 
       <div className="split wide">
         <div className="grid">
-          <div className="board-col">
+          {/*
+            * Swipe across the board to step through the game — the phone's
+            * answer to the arrow keys, which a phone does not have. Left goes
+            * forward, as a page does. Touch and pen only: a mouse dragging over
+            * a board it cannot move pieces on should not change the position.
+            */}
+          <div
+            className="board-col"
+            onPointerDown={(e) => {
+              if (e.pointerType === 'mouse') return;
+              swipe.current = { x: e.clientX, y: e.clientY };
+            }}
+            onPointerUp={(e) => {
+              const start = swipe.current;
+              swipe.current = null;
+              if (!start) return;
+              const dx = e.clientX - start.x;
+              const dy = e.clientY - start.y;
+              if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+              if (dx < 0) setPly((p) => Math.min(game.moves.length - 1, p + 1));
+              else setPly((p) => Math.max(-1, p - 1));
+            }}
+            onPointerCancel={() => { swipe.current = null; }}
+          >
             <EvalBar evaluation={evaluation} orientation={orientation} />
             <Board
               fen={fen}

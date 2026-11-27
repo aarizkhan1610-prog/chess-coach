@@ -315,6 +315,34 @@ export function TurnHeader({ color, title, meta, children }: {
   );
 }
 
+/**
+ * A destructive action that asks first — in the page, not in a browser dialog.
+ *
+ * `confirm()` is jarring on a phone and looks broken inside an app's web view,
+ * where it shows the page's address as its title. The button turns into the
+ * question in place, with the destructive choice spelled out on its own button.
+ */
+export function ConfirmButton({ label, question, confirmLabel, onConfirm, disabled, className = 'btn sm danger' }: {
+  label: ReactNode;
+  question: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return <button className={className} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>;
+  }
+  return (
+    <span className="confirm-inline" role="group" aria-label={question}>
+      <span className="small bold">{question}</span>
+      <button className="btn sm danger" onClick={() => { setAsking(false); onConfirm(); }}>{confirmLabel}</button>
+      <button className="btn sm ghost" onClick={() => setAsking(false)} autoFocus>Cancel</button>
+    </span>
+  );
+}
+
 export function Spinner() {
   return <span className="spin" aria-label="working" />;
 }

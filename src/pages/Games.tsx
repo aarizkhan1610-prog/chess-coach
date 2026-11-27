@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useStore, useGames } from '../state/store';
 import { buildProfile } from '../coach/weaknesses';
-import { Card, Empty, Pill, accuracyColor, formatDate, navigate, resultBadge } from '../components/ui';
+import { Card, ConfirmButton, Empty, Pill, accuracyColor, formatDate, navigate, resultBadge } from '../components/ui';
 import { VERDICT_META } from '../chess/evaluation';
 import { ReportTabs } from '../components/ReportTabs';
 
@@ -38,12 +38,12 @@ export function GamesPage() {
           </div>
           <div className="spacer" />
           <button className="btn sm" onClick={() => navigate('/import')}>Import more</button>
-          <button
-            className="btn sm danger"
-            onClick={() => { if (confirm(`Delete all ${games.length} analysed games? This cannot be undone.`)) clearGames(); }}
-          >
-            Delete all
-          </button>
+          <ConfirmButton
+            label="Delete all"
+            question={`Delete all ${games.length} analysed games? This cannot be undone.`}
+            confirmLabel="Delete them"
+            onConfirm={clearGames}
+          />
         </div>
         <ReportTabs active="games" count={games.length} />
       </div>
