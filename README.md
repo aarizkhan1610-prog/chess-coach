@@ -185,6 +185,35 @@ scale. Three failed and were changed; one failed twice and was removed.
   disjoint samples and it ranked the 1700s below the 1400s. Endgame accuracy is
   still reported, as a fact about your games rather than a comparison.
 
+## On a phone
+
+It installs like an app and works with no connection.
+
+- **Install it.** On Android, Chrome offers to install it; on iPhone and iPad,
+  open it in Safari, tap Share, then Add to Home Screen. Settings says which
+  applies on the device you are holding.
+- **Offline.** A service worker caches everything the app needs — the page,
+  every code chunk and the 1.7MB engine — so analysis, the coach, puzzles and
+  lessons all run with no connection. Only importing from Lichess or Chess.com
+  needs the internet, and those requests are never cached. Checked by stopping
+  the server entirely and analysing a move from the cache.
+- **Updates wait to be accepted.** A new version is offered with a banner
+  rather than reloading on its own, which could land in the middle of an
+  analysis.
+- **Navigation is a tab bar along the bottom** — Coach, Report, Learn and More —
+  with everything else, Settings included, in a sheet under More. It used to be
+  a strip across the top that hid Settings entirely on a phone.
+- **Swipe across the board** in game review to step through the game.
+- **The screen stays on** while games are analysed, since a phone that sleeps
+  suspends the engine. Games are analysed newest first and saved as each one
+  finishes, so a batch cut short still leaves the most recent games done.
+
+`npm run check:pwa` runs in the deploy after the build and fails it if anything
+offline use depends on is missing from the cache. A file the cache patterns do
+not match is left out with no warning at all — the build still passes — and
+this is what catches it. The icons are drawn from the board's own king, in
+`scripts/build-icons.ts` (`npm run build:icons`).
+
 ## Your data
 
 Everything lives in one browser profile, in IndexedDB rather than

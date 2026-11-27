@@ -1666,3 +1666,9 @@ tr.clickable:hover td { background: var(--surface-2); }
   padding: 6px 8px; border-radius: var(--radius-sm);
   border: 1px solid var(--bad); background: rgba(242, 123, 114, 0.08);
 }
+
+/* The update and offline notices sit above the page, out of the way. */
+.update-banner { margin-bottom: var(--space-4); align-items: center; }
+
+.device-rows { display: grid; gap: var(--space-3); }
+.device-row { display: grid; gap: 2px; }

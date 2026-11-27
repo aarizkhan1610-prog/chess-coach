@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGames, useStore } from '../state/store';
 import { downloadBackup, readBackup, type BackupState } from '../state/backup';
+import { useInstall, usePersistence } from '../state/pwa';
 import { Card, Banner, ConfirmButton, navigate } from '../components/ui';
 import { DEPTH_PRESETS, type AnalysisDepthPreset } from '../types';
 import { estimateUsage } from '../state/idb';
@@ -163,6 +164,8 @@ export function SettingsPage() {
         </div>
 
         <div className="grid">
+          <DeviceCard />
+
           <Card title="Your data">
             <div className="small dim" style={{ marginBottom: 10 }}>
               {games.length} analysed game{games.length === 1 ? '' : 's'} stored in this browser's IndexedDB.
@@ -260,5 +263,68 @@ export function SettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/*
+ * Installing, offline, and whether the browser will keep the data — each said
+ * as what is true on this device, not as what is hoped for.
+ */
+function DeviceCard() {
+  const install = useInstall();
+  const persistence = usePersistence();
+  const [installing, setInstalling] = useState(false);
+  const offline = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
+
+  return (
+    <Card title="On this device">
+      <div className="device-rows">
+        <div className="device-row">
+          <span className="bold">App</span>
+          {install.kind === 'installed' && <span className="small dim">Installed — running as an app.</span>}
+          {install.kind === 'prompt' && (
+            <span className="row wrap" style={{ gap: 'var(--space-2)' }}>
+              <span className="small dim">Install it to open from your home screen, with no browser around it.</span>
+              <button
+                className="btn sm primary"
+                disabled={installing}
+                onClick={async () => { setInstalling(true); await install.install(); setInstalling(false); }}
+              >
+                Install Chess Coach
+              </button>
+            </span>
+          )}
+          {install.kind === 'ios' && (
+            <span className="small dim">
+              To install on iPhone or iPad: open this page in Safari, tap <span className="bold">Share</span>, then
+              {' '}<span className="bold">Add to Home Screen</span>.
+            </span>
+          )}
+          {install.kind === 'browser-menu' && (
+            <span className="small dim">Your browser can install this from its menu — look for Install app or Add to Home screen.</span>
+          )}
+        </div>
+
+        <div className="device-row">
+          <span className="bold">Offline</span>
+          <span className="small dim">
+            {offline
+              ? 'Works with no connection — analysis, the coach, puzzles and lessons. Importing from Lichess or Chess.com needs the internet.'
+              : 'Not ready yet. Open the app once with a connection and it saves itself for offline use.'}
+          </span>
+        </div>
+
+        <div className="device-row">
+          <span className="bold">Storage</span>
+          <span className="small dim">
+            {persistence === 'persistent'
+              ? 'This browser has agreed to keep your games even when the device is short of space.'
+              : persistence === 'best-effort'
+                ? 'This browser may clear stored games if the device runs short of space. Installing the app makes that less likely; a backup makes it harmless.'
+                : 'This browser does not say whether it will keep your games, so keep a backup.'}
+          </span>
+        </div>
+      </div>
+    </Card>
   );
 }

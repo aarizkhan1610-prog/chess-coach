@@ -45,6 +45,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Installable and offline: everything the app needs is in the cache.
+      - name: Check offline install
+        run: npm run check:pwa
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

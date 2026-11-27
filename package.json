@@ -12,7 +12,9 @@
     "test": "tsx tests/board.test.ts && tsx tests/pgn.test.ts && tsx tests/motifs.test.ts && tsx tests/openings.test.ts && tsx tests/coach.test.ts && tsx tests/basics.test.ts && tsx tests/report.test.ts && tsx tests/backup.test.ts && tsx tests/progress.test.ts && tsx tests/ranking.test.ts && tsx tests/benchmark.test.ts && tsx tests/labels.test.ts && tsx tests/verify-starter.ts && RUN_ENGINE_TEST=1 tsx tests/engine-node.ts && tsx tests/explain.test.ts && tsx tests/guided.test.ts && tsx tests/lesson-positions.test.ts && tsx tests/e2e.test.ts",
     "test:fast": "tsx tests/board.test.ts && tsx tests/pgn.test.ts && tsx tests/motifs.test.ts && tsx tests/openings.test.ts && tsx tests/coach.test.ts && tsx tests/basics.test.ts && tsx tests/report.test.ts && tsx tests/backup.test.ts && tsx tests/progress.test.ts && tsx tests/ranking.test.ts && tsx tests/benchmark.test.ts && tsx tests/labels.test.ts && tsx tests/verify-starter.ts",
     "build:benchmark": "tsx scripts/build-benchmark.ts",
-    "benchmark:crawl": "GAMES_PER_BAND=110 MAX_FETCHES=160 tsx scripts/build-benchmark.ts crawl"
+    "benchmark:crawl": "GAMES_PER_BAND=110 MAX_FETCHES=160 tsx scripts/build-benchmark.ts crawl",
+    "check:pwa": "node scripts/check-pwa.mjs",
+    "build:icons": "tsx scripts/build-icons.ts"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.0",
@@ -23,12 +25,14 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
     "stockfish": "^19.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

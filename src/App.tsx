@@ -4,6 +4,8 @@ import { useGames, useHydrated, useStorageFault, useStore } from './state/store'
 import { useRoute, Spinner } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileTabBar } from './components/MobileTabBar';
+import { useRegisterSW } from 'virtual:pwa-register/react';
+import { requestPersistence } from './state/pwa';
 import { downloadBackup } from './state/backup';
 import { CoachPage } from './pages/Coach';
 
@@ -98,6 +100,42 @@ function StorageBanner({ fault }: { fault: 'read' | 'write' }) {
   );
 }
 
+/**
+ * A new version, offered rather than imposed.
+ *
+ * The service worker fetches updates in the background; reloading on its own
+ * could land in the middle of an analysis. So it says an update is ready and
+ * waits. "Works offline" is said once, the first time the app is fully cached.
+ */
+function UpdateBanner() {
+  const { needRefresh: [needRefresh, setNeedRefresh], offlineReady: [offlineReady, setOfflineReady], updateServiceWorker } =
+    useRegisterSW();
+  if (needRefresh) {
+    return (
+      <div className="banner update-banner">
+        <div className="row wrap" style={{ gap: 'var(--space-2)', width: '100%' }}>
+          <span className="bold">A new version of Chess Coach is ready.</span>
+          <span className="spacer" />
+          <button className="btn sm primary" onClick={() => updateServiceWorker(true)}>Update</button>
+          <button className="btn sm ghost" onClick={() => setNeedRefresh(false)}>Later</button>
+        </div>
+      </div>
+    );
+  }
+  if (offlineReady) {
+    return (
+      <div className="banner ok update-banner">
+        <div className="row wrap" style={{ gap: 'var(--space-2)', width: '100%' }}>
+          <span>Chess Coach now works offline — analysis included.</span>
+          <span className="spacer" />
+          <button className="btn sm ghost" onClick={() => setOfflineReady(false)}>OK</button>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
 export default function App() {
   const [parts] = useRoute();
   const settings = useStore((s) => s.settings);
@@ -139,6 +177,10 @@ export default function App() {
   }, [toggleNav]);
 
   const weaknessCount = useMemo(() => buildProfile(games).weaknesses.length, [games]);
+
+  // Once there is something worth keeping, ask the browser to keep it.
+  const hasGames = games.length > 0;
+  useEffect(() => { if (hasGames) void requestPersistence(); }, [hasGames]);
   const route = `/${parts.join('/')}`;
   const section = parts[0] ?? '';
 
@@ -215,6 +257,7 @@ export default function App() {
 
       <main className="main">
         {storageFault && <StorageBanner fault={storageFault} />}
+        <UpdateBanner />
         {!hydrated ? (
           <div className="row" style={{ padding: 40, justifyContent: 'center' }}>
             <Spinner /> <span className="dim">Loading your data…</span>

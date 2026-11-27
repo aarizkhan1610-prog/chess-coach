@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, ChartColumn, Crown, Download, Ellipsis, GraduationCap, Puzzle, Settings, Target, X } from 'lucide-react';
+import { BookOpen, ChartColumn, Crown, Download, Ellipsis, GraduationCap, Puzzle, Settings, Smartphone, Target, X } from 'lucide-react';
+import { useInstall } from '../state/pwa';
 
 /*
  * Navigation on a phone: a fixed bar along the bottom, where a thumb is.
@@ -34,6 +35,8 @@ const MORE = [
   { href: '#/settings', label: 'Settings', icon: <Settings {...ICON} />, detail: 'Theme, board, backup and restore' },
 ];
 const MORE_SECTIONS = ['import', 'puzzles', 'lessons', 'openings', 'settings'];
+/* Only while it is not installed: Settings has the button, or the steps on iOS. */
+const INSTALL = { href: '#/settings', label: 'Install the app', icon: <Smartphone {...ICON} />, detail: 'Open it from your home screen, offline too' };
 
 export function MobileTabBar({ section, route, coachBadge, reportBadge }: {
   section: string;
@@ -42,6 +45,7 @@ export function MobileTabBar({ section, route, coachBadge, reportBadge }: {
   reportBadge: number;
 }) {
   const [open, setOpen] = useState(false);
+  const installed = useInstall().kind === 'installed';
   const moreRef = useRef<HTMLButtonElement>(null);
   const firstRef = useRef<HTMLAnchorElement>(null);
 
@@ -108,7 +112,7 @@ export function MobileTabBar({ section, route, coachBadge, reportBadge }: {
                 <X size={18} strokeWidth={2.4} />
               </button>
             </div>
-            {MORE.map((m, i) => (
+            {(installed ? MORE : [...MORE, INSTALL]).map((m, i) => (
               <a
                 key={m.href}
                 ref={i === 0 ? firstRef : undefined}

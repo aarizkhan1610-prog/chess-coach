@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4c461"/>
+      <stop offset="1" stop-color="#c98f22"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14.08" fill="url(#gold)"/>
+  <rect width="64" height="64" rx="14.08" fill="url(#sheen)"/>
+  <g transform="translate(4.7567567567567615 4.7567567567567615) scale(1.2108108108108107)" fill="#2b2824" stroke="#0e0d0c" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M 21 4 L 24 4 L 24 7 L 27 7 L 27 10 L 24 10 L 24 13 L 21 13 L 21 10 L 18 10 L 18 7 L 21 7 Z"/>
+    <path d="M 11 27 L 9.5 17 C 13 13.5 17.5 14.5 19.5 18 C 20.5 15 24.5 15 25.5 18 C 27.5 14.5 32 13.5 35.5 17 L 34 27 Z"/>
+    <path d="M 11 27 L 34 27 L 35 30.5 L 10 30.5 Z"/>
+    <path d="M 10 30.5 C 10 34 8.5 35 7.5 37.5 L 37.5 37.5 C 36.5 35 35 34 35 30.5 Z"/>
+    <path d="M 8 37.5 L 37 37.5 L 38.5 41 L 6.5 41 Z"/>
+  </g>
+</svg>
