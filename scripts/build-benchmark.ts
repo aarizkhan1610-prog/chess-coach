@@ -38,6 +38,10 @@ const SEEDS = (process.env.SEEDS ?? 'german11').split(',');
  * fresh candidates, that is effectively never.
  */
 const MAX_FETCHES = Number(process.env.MAX_FETCHES ?? 70);
+/** Lichess asks for one request at a time and a pause between them. */
+const POLITE_MS = 1500;
+const UA = 'chess-coach benchmark builder (github.com/aarizkhan1610-prog/chess-coach)';
+
 const CRAWL = process.argv[2] === 'crawl';
 /** Re-score these instead of the stored corpus — comma separated, deduplicated. */
 const CORPUS_IN = process.env.CORPUS_IN ?? '';

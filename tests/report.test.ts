@@ -90,7 +90,8 @@ const many = (n: number, over: Partial<AnalysedMove> & { color: Color; phase: Ph
   eq('a played opening scores a number', typeof s.opening, 'number');
   /* The endgame is not an axis: it could not order the rating bands it would
    * be drawn against. Its accuracy is reported, just not compared. */
-  eq('there is no endgame axis', AXES.some((a) => a.id === 'endgame'), false);
+  // Widened to string: the type already says no axis is 'endgame', and this checks it at runtime too.
+  eq('there is no endgame axis', AXES.some((a) => (a.id as string) === 'endgame'), false);
   const short = game(many(3, { color: 'w', phase: 'opening' }));
   eq('three moves is too few to score a phase', scoreGame(short, 'w').opening, null);
 }
@@ -222,10 +223,10 @@ const many = (n: number, over: Partial<AnalysedMove> & { color: Color; phase: Ph
 
   const band = (openingMedian: number | null): BandStats => ({
     ...BANDS[1], games: 60,
-    median: { opening: openingMedian, middlegame: 70, endgame: 70, tactics: 70, errors: 70, conversion: 70 },
-    p25: { opening: 60, middlegame: 60, endgame: 60, tactics: 60, errors: 60, conversion: 60 },
-    p75: { opening: 90, middlegame: 90, endgame: 90, tactics: 90, errors: 90, conversion: 90 },
-    n: { opening: 60, middlegame: 60, endgame: 60, tactics: 60, errors: 60, conversion: 60 },
+    median: { opening: openingMedian, middlegame: 70, tactics: 70, errors: 70, conversion: 70 },
+    p25: { opening: 60, middlegame: 60, tactics: 60, errors: 60, conversion: 60 },
+    p75: { opening: 90, middlegame: 90, tactics: 90, errors: 90, conversion: 90 },
+    n: { opening: 60, middlegame: 60, tactics: 60, errors: 60, conversion: 60 },
   });
 
   eq('no openings recognised means nothing to score', scoreOpenings([], band(80)).length, 0);
@@ -463,16 +464,22 @@ const many = (n: number, over: Partial<AnalysedMove> & { color: Color; phase: Ph
 
 /* ---- the chart only draws what both sides can answer ---- */
 {
+  /*
+   * This used the endgame as "the axis the game missed". Once the endgame
+   * stopped being an axis, `drawn.includes('endgame')` was false whatever the
+   * code did, and the check quietly tested nothing — found by type-checking
+   * the tests. It uses tactics now, which is a real axis.
+   */
   const band = summarise(BANDS[1], Array.from({ length: 6 }, () => ({
-    opening: 70, middlegame: 70, endgame: 70, tactics: 70, errors: 70, conversion: null,
+    opening: 70, middlegame: 70, tactics: 70, errors: 70, conversion: null,
   })));
   const scores: AxisScores = {
-    opening: 80, middlegame: 80, endgame: null, tactics: 80, errors: 80, conversion: 80,
+    opening: 80, middlegame: 80, tactics: null, errors: 80, conversion: 80,
   };
   const drawn = comparableAxes(scores, band).map((a) => a.id);
-  eq('an axis the game missed is dropped', drawn.includes('endgame'), false);
+  eq('an axis the game missed is dropped', drawn.includes('tactics'), false);
   eq('an axis the benchmark cannot answer is dropped', drawn.includes('conversion'), false);
-  eq('the rest are drawn', drawn, ['opening', 'middlegame', 'tactics', 'errors']);
+  eq('the rest are drawn', drawn, ['opening', 'middlegame', 'errors']);
 }
 
 /* ---- a thin band is not a benchmark ---- */

@@ -101,7 +101,7 @@ async function checkGame(game: GuidedGame) {
 
     const sign = heroIsWhite ? 1 : -1;
     const scoreOf = (l: NonNullable<(typeof lines)[number]>) =>
-      (l.mate !== null ? (l.mate > 0 ? 10000 : -10000) : l.cp) * (fen.split(' ')[1] === game.hero ? 1 : sign);
+      (l.mate !== null ? (l.mate > 0 ? 10000 : -10000) : l.cp ?? 0) * (fen.split(' ')[1] === game.hero ? 1 : sign);
 
     const best = lines[0]!;
     const mine = lines.find((l) => sameMove(sanOf(fen, l!.pv[0]), played));

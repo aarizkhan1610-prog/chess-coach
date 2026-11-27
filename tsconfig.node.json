@@ -1,0 +1,11 @@
+{
+  // Tests and scripts run under Node through tsx, which strips types without
+  // checking them. Without this, nothing type-checked them at all — which is
+  // how `npm run benchmark:crawl` ran for a month referring to two constants
+  // that no longer existed, failing silently. `npm run typecheck` runs both.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src", "tests", "scripts"]
+}
