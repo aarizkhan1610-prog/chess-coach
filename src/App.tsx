@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
+import { Suspense, lazy, useCallback, useEffect } from 'react';
 import { ChartColumn, Download, GraduationCap, Settings, Target } from 'lucide-react';
 import { useGames, useHydrated, useStorageFault, useStore } from './state/store';
 import { useRoute, Spinner } from './components/ui';
@@ -36,7 +36,7 @@ const PuzzleSessionPage = lazy(() => import('./pages/Puzzles').then((m) => ({ de
 const OpeningsPage = lazy(() => import('./pages/Openings').then((m) => ({ default: m.OpeningsPage })));
 const OpeningPage = lazy(() => import('./pages/Openings').then((m) => ({ default: m.OpeningPage })));
 
-import { buildProfile } from './coach/weaknesses';
+import { profileOf } from './coach/weaknesses';
 import { MOTIF_META, type MotifTag } from './types';
 
 /*
@@ -177,7 +177,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleNav]);
 
-  const weaknessCount = useMemo(() => buildProfile(games).weaknesses.length, [games]);
+  const weaknessCount = profileOf(games).weaknesses.length;
 
   // Once there is something worth keeping, ask the browser to keep it.
   const hasGames = games.length > 0;
@@ -316,7 +316,8 @@ function Routes({ parts }: { parts: string[] }) {
     case 'puzzles':
       return arg ? <PuzzleSessionPage modeId={arg} /> : <PuzzlesPage />;
     case 'openings':
-      return arg ? <OpeningPage id={arg} /> : <OpeningsPage />;
+      // Keyed: the page returns early for an unknown id, so moving between ids must remount it.
+      return arg ? <OpeningPage key={arg} id={arg} /> : <OpeningsPage />;
     case 'settings':
       return <SettingsPage />;
     default:

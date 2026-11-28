@@ -1,7 +1,7 @@
 import { MOTIF_META, type AnalysedGame, type MotifTag } from '../types';
 import { AXES, bandFor, pickBand, scoreOpenings, type AxisId } from './report';
 import { BENCHMARK } from './benchmark';
-import { buildProfile } from './weaknesses';
+import { profileOf } from './weaknesses';
 import { rankHabits } from './ranking';
 import type { TrainingRecord } from './progress';
 import { lessonFor } from './lessons';
@@ -80,7 +80,7 @@ export function recommend(
 
   /* ---- what this player keeps doing ---- */
   if (games.length) {
-    const profile = buildProfile(games);
+    const profile = profileOf(games);
     /* In the coach's order, so the rail and the cards above it agree. */
     const ranked = rankHabits(games, profile.weaknesses, training).map((h) => h.weakness);
     for (const weakness of ranked.slice(0, limit)) {

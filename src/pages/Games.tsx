@@ -1,13 +1,12 @@
-import { useMemo } from 'react';
 import { useStore, useGames } from '../state/store';
-import { buildProfile } from '../coach/weaknesses';
+import { profileOf } from '../coach/weaknesses';
 import { Card, ConfirmButton, Empty, Pill, accuracyColor, formatDate, navigate, resultBadge } from '../components/ui';
 import { VERDICT_META } from '../chess/evaluation';
 import { ReportTabs } from '../components/ReportTabs';
 
 export function GamesPage() {
   const games = useGames();
-  const profile = useMemo(() => buildProfile(games), [games]);
+  const profile = profileOf(games);
   const removeGame = useStore((s) => s.removeGame);
   const clearGames = useStore((s) => s.clearGames);
 

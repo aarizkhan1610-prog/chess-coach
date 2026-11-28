@@ -230,6 +230,12 @@ a save writes the few kilobytes of state plus only the games that changed
 first time a newer one opens, and the old copy is removed only once the new one
 is written.
 
+What is worked out from the games is worked out once per change and shared.
+`useGames()` hands every component the same array until the games change; the
+profile is cached on that array (`profileOf`), and puzzles are cached on each
+game object, so a new game costs one game's work. At 269 games, opening the
+puzzle page went from 1.25s to 18ms and the coach from 190ms to 14ms.
+
 Every game also carries the version of the analysis that produced it
 (`ANALYSIS_VERSION` in `src/engine/analyze.ts`), so when the analysis changes,
 the games it has not reached can be found and re-analysed.

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { useGames, useStore } from '../state/store';
-import { buildProfile } from '../coach/weaknesses';
+import { profileOf } from '../coach/weaknesses';
 import { ALL_LESSONS, buildPlan, coreTrack, examplesFor, lessonFor, type Lesson, type LessonStep } from '../coach/lessons';
 import { Board } from '../components/Board';
 import { Card, Empty, Pill, navigate, formatDate } from '../components/ui';
@@ -45,7 +45,7 @@ const FAMILY_NODE = {
 
 export function LessonsPage() {
   const games = useGames();
-  const profile = useMemo(() => buildProfile(games), [games]);
+  const profile = profileOf(games);
   /* Only to decide whether to point at the coach; the ranking itself is its job. */
   const plan = useMemo(() => buildPlan(profile, 6), [profile]);
   const done = useStore((s) => s.lessonDone);

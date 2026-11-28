@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useGames, useStore } from '../state/store';
-import { buildProfile, coachSummary } from '../coach/weaknesses';
+import { profileOf, coachSummary } from '../coach/weaknesses';
 import { examplesFor } from '../coach/lessons';
 import { ReportTabs } from '../components/ReportTabs';
 import { RadarChart } from '../components/RadarChart';
@@ -56,13 +56,28 @@ function LossBar({ label, points, of, accuracy, muted, onOpen }: {
 
 export function ProfilePage() {
   const games = useGames();
-  const profile = useMemo(() => buildProfile(games), [games]);
+  const profile = profileOf(games);
   const summary = useMemo(() => coachSummary(profile), [profile]);
   const solverRating = useStore((s) => s.solverRating);
   const ownRating = useStore((s) => s.settings.rating);
   const totals = useStore((s) => s.totals);
   const [open, setOpen] = useState<MotifTag | null>(null);
 
+  const training = useStore((s) => s.training);
+  const progress = useMemo(
+    () => Object.fromEntries(profile.weaknesses.map((w) => [w.tag, progressFor(games, w.tag, training[w.tag])])),
+    [games, profile, training],
+  );
+  const rating = ownRating ?? ratingFromGames(games);
+  const band = pickBand(BENCHMARK, rating);
+  const openings = useMemo(() => scoreOpenings(games, band?.band ?? null), [games, band]);
+
+  /*
+   * Every hook above this line. They used to continue below the early return,
+   * so the first game arriving while this page was open — which an import
+   * running in the background now makes likely — changed how many hooks ran
+   * and crashed the page.
+   */
   if (!games.length) {
     return (
       <div>
@@ -77,17 +92,9 @@ export function ProfilePage() {
 
   const totalMoves = Object.values(profile.verdicts).reduce((a, b) => a + b, 0);
   const examples = open ? examplesFor(games, open, 4) : [];
-  const training = useStore((s) => s.training);
-  const progress = useMemo(
-    () => Object.fromEntries(profile.weaknesses.map((w) => [w.tag, progressFor(games, w.tag, training[w.tag])])),
-    [games, profile, training],
-  );
 
   /* The shape of all your games, against players at the same rating. */
   const shape = aggregateScores(games);
-  const rating = ownRating ?? ratingFromGames(games);
-  const band = pickBand(BENCHMARK, rating);
-  const openings = useMemo(() => scoreOpenings(games, band?.band ?? null), [games, band]);
   const drawn = band ? comparableAxes(shape, band.band) : [];
   const trend = accuracyOverTime(games);
 

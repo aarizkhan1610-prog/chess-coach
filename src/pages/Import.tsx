@@ -7,7 +7,7 @@ import {
 import { useStore } from '../state/store';
 import { useEngineStatus } from '../engine/useEngine';
 import { analysisJob, useAnalysisJob, type JobState } from '../engine/analysisJob';
-import { buildProfile } from '../coach/weaknesses';
+import { profileOf } from '../coach/weaknesses';
 import { PROVIDERS, fetchGames, ImportError, type Provider } from '../import/providers';
 import { Banner, Card, Spinner, accuracyColor, formatDate, navigate } from '../components/ui';
 import { findOpening } from '../openings';
@@ -447,7 +447,7 @@ function StepDone({ results, failures, onAgain }: {
   failures: { label: string; message: string }[];
   onAgain: () => void;
 }) {
-  const profile = useMemo(() => buildProfile(results), [results]);
+  const profile = profileOf(results);
   const blunders = profile.verdicts.blunder;
   const mistakes = profile.verdicts.mistake + profile.verdicts.inaccuracy;
   const top = profile.weaknesses[0];

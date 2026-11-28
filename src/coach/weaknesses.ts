@@ -186,6 +186,25 @@ export function buildProfile(games: AnalysedGame[]): Profile {
   };
 }
 
+const profiles = new WeakMap<readonly AnalysedGame[], Profile>();
+
+/**
+ * The profile of a games list, built once per list.
+ *
+ * Building one runs a significance test per habit and takes about 90ms at 300
+ * games. It used to be built separately by the app shell, the coach, the
+ * report, the puzzles, the lessons and the recommendations — up to three
+ * times for one screen, and again on every visit. The store hands out one
+ * games array per change (`useGames`), so caching on that array means one
+ * build per change, shared by everything. The profile is shared, so it must
+ * not be modified; nothing does.
+ */
+export function profileOf(games: readonly AnalysedGame[]): Profile {
+  let profile = profiles.get(games);
+  if (!profile) profiles.set(games, (profile = buildProfile(games as AnalysedGame[])));
+  return profile;
+}
+
 /** A short, plain-language summary of what to work on. */
 export function coachSummary(profile: Profile): string[] {
   const out: string[] = [];

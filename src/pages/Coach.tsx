@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { RatingPrompt } from '../components/RatingPrompt';
 import { WeaknessRow } from '../components/WeaknessRow';
 import { RecommendationCards } from '../components/Recommendations';
-import { buildProfile, coachSummary } from '../coach/weaknesses';
+import { profileOf, coachSummary } from '../coach/weaknesses';
 import { recommend, ratingFromGames } from '../coach/recommend';
 import { coachSpots } from '../coach/fromGames';
 import { rankHabits, rankReason } from '../coach/ranking';
@@ -36,7 +36,7 @@ export function CoachPage() {
   const asked = settings.ratingAsked || known !== null;
 
   const training = useStore((s) => s.training);
-  const profile = useMemo(() => buildProfile(games), [games]);
+  const profile = profileOf(games);
   const summary = useMemo(() => coachSummary(profile), [profile]);
   /*
    * The coach's order, not the profile's: what each habit costs now, and what

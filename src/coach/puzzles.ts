@@ -187,19 +187,47 @@ export function puzzlesFromGame(game: AnalysedGame, opts: PuzzleGenOptions = {})
   return out;
 }
 
-export function puzzlesFromGames(games: AnalysedGame[], opts?: PuzzleGenOptions): Puzzle[] {
-  const seen = new Set<string>();
-  const out: Puzzle[] = [];
-  for (const g of games) {
-    for (const p of puzzlesFromGame(g, opts)) {
-      // One puzzle per position, keeping the first (most recent import wins).
-      const key = `${p.fen}|${p.solution[0]}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(p);
+/*
+ * Built once per game and kept.
+ *
+ * Turning games into puzzles replays every mistake on a board: about 630ms for
+ * 300 games, run again every time the puzzle page opened and again for every
+ * game that arrived during an import. A game's puzzles depend on nothing but
+ * that game, and a stored game never changes in place — an edit makes a new
+ * object — so they are cached against the game object itself. A new game costs
+ * one game's work, and an unchanged list returns the very same array, which
+ * keeps everything memoised on it downstream from rebuilding.
+ */
+const perGame = new WeakMap<AnalysedGame, Map<string, Puzzle[]>>();
+const perList = new WeakMap<readonly AnalysedGame[], Map<string, Puzzle[]>>();
+
+function cachedFor<K extends object>(cache: WeakMap<K, Map<string, Puzzle[]>>, key: K, opts: string, make: () => Puzzle[]): Puzzle[] {
+  let byOpts = cache.get(key);
+  if (!byOpts) cache.set(key, (byOpts = new Map()));
+  let hit = byOpts.get(opts);
+  if (!hit) byOpts.set(opts, (hit = make()));
+  return hit;
+}
+
+export function puzzlesFromGames(games: readonly AnalysedGame[], opts?: PuzzleGenOptions): Puzzle[] {
+  // Keyed on the options as they resolve, so `{}` and the defaults spelled out share a cache.
+  const optsKey = [
+    opts?.includePunish ?? true, opts?.heroOnly ?? false, opts?.missFromBothSides ?? false, opts?.maxSolverMoves ?? 3,
+  ].join('|');
+  return cachedFor(perList, games, optsKey, () => {
+    const seen = new Set<string>();
+    const out: Puzzle[] = [];
+    for (const g of games) {
+      for (const p of cachedFor(perGame, g, optsKey, () => puzzlesFromGame(g, opts))) {
+        // One puzzle per position, keeping the first (most recent import wins).
+        const key = `${p.fen}|${p.solution[0]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(p);
+      }
     }
-  }
-  return out;
+    return out;
+  });
 }
 
 /** Does this move solve the puzzle? Accepts engine-equal alternatives. */

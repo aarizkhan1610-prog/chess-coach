@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AnalysedGame, AnalysisDepthPreset, MotifTag, Puzzle, PuzzleProgress } from '../types';
@@ -229,19 +229,38 @@ export const useStore = create<AppState>()(
   ),
 );
 
+/*
+ * The one games list for the current store. Built once per change to the
+ * games or their order, and shared by every component that asks — which is
+ * what lets the work derived from it (see coach/derived.ts) be done once and
+ * shared too, rather than once per page.
+ */
+let lastGames: AppState['games'] | null = null;
+let lastOrder: string[] | null = null;
+let lastList: AnalysedGame[] = [];
+
+/** Games, newest first, as one array per store state. Safe to cache on. */
+export function gamesOf(state: Pick<AppState, 'games' | 'gameOrder'>): AnalysedGame[] {
+  if (state.games !== lastGames || state.gameOrder !== lastOrder) {
+    lastGames = state.games;
+    lastOrder = state.gameOrder;
+    lastList = state.gameOrder.map((id) => state.games[id]).filter(Boolean);
+  }
+  return lastList;
+}
+
 /**
  * Games, newest first.
  *
- * The result must be memoised: it feeds `buildProfile`, which feeds the puzzle
- * pool and the session queue. Returning a fresh array each render invalidates
- * that whole chain every render, which rebuilds the puzzle queue underneath the
- * solver. Both `games` and `gameOrder` are stable store references, so this
- * recomputes only when something actually changed.
+ * The same array everywhere until the games change. It feeds `buildProfile`,
+ * which feeds the puzzle pool and the session queue: a fresh array each render
+ * rebuilt that whole chain underneath the solver, and a fresh array per
+ * component meant every page built its own profile.
  */
 export function useGames(): AnalysedGame[] {
   const games = useStore((s) => s.games);
   const order = useStore((s) => s.gameOrder);
-  return useMemo(() => order.map((id) => games[id]).filter(Boolean), [games, order]);
+  return gamesOf({ games, gameOrder: order });
 }
 
 /**
