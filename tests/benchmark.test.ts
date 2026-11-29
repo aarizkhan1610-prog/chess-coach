@@ -9,9 +9,11 @@
  * deploy, so neither can reach the live site unnoticed.
  */
 import { existsSync } from 'node:fs';
-import { BENCHMARK } from '../src/coach/benchmark';
+import { BENCHMARK, BENCHMARK_TABLE_DEPTH } from '../src/coach/benchmark';
+import { ANALYSIS_VERSION, analysisVersionOf } from '../src/engine/analyze';
+import { DEPTH_PRESETS } from '../src/types';
 import { MIN_SAMPLE } from '../src/coach/report';
-import { STORED_CORPUS, benchmarkFrom, mergeCorpora, storedCorpus, type CorpusEntry } from '../scripts/corpus';
+import { BENCHMARK_DEPTH, STORED_CORPUS, benchmarkFrom, mergeCorpora, storedCorpus, type CorpusEntry } from '../scripts/corpus';
 
 let pass = 0, fail = 0;
 const ok = (n: string, d = '') => { pass++; console.log(`  ok   ${n} ${d}`); };
@@ -30,6 +32,26 @@ if (!existsSync(STORED_CORPUS)) {
   const { duplicates } = mergeCorpora(corpus);
   if (duplicates === 0) ok('no game is counted twice');
   else bad('the stored corpus counts some games twice', `${duplicates} duplicates`);
+
+  /*
+   * ---- measured the way the user's games are ----
+   *
+   * Your games are compared with these, so they must be analysed at the depth
+   * the app uses by default and judged by the same rules. Bump the analysis
+   * version or change the default depth without rebuilding, and this fails.
+   */
+  const depths = new Set(corpus.map((e) => e.game.depth));
+  if (depths.size === 1 && depths.has(BENCHMARK_DEPTH) && BENCHMARK_DEPTH === DEPTH_PRESETS.balanced.depth) {
+    ok('the stored games are analysed at the app\'s default depth', `depth ${BENCHMARK_DEPTH}`);
+  } else {
+    bad('the stored games and the app analyse at different depths',
+      `stored ${[...depths].join(', ')}, benchmark ${BENCHMARK_DEPTH}, app default ${DEPTH_PRESETS.balanced.depth}`);
+  }
+  if (BENCHMARK_TABLE_DEPTH === BENCHMARK_DEPTH) ok('the shipped table says the same depth');
+  else bad('the shipped table was built at another depth', `${BENCHMARK_TABLE_DEPTH} — run npm run build:benchmark`);
+  const stale = corpus.filter((e) => analysisVersionOf(e.game) !== ANALYSIS_VERSION).length;
+  if (stale === 0) ok('the stored games are judged by the current rules', `v${ANALYSIS_VERSION}`);
+  else bad('the stored games are judged by older rules', `${stale} games — run npm run build:benchmark`);
 
   /* ---- and the shipped figures are exactly what they produce ---- */
   const rebuilt = benchmarkFrom(corpus);

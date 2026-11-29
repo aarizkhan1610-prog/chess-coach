@@ -2,7 +2,7 @@
  *
  * Median and quartile scores for real rated games, by rating band, measured
  * with the same scoring code that runs on the user's own games. Built on
- * 2026-10-25 at depth 12.
+ * 2026-11-29 at depth 14.
  */
 import type { BandStats } from './report';
 
@@ -15,30 +15,30 @@ export const BENCHMARK: BandStats[] = [
     "median": {
       "opening": 79,
       "middlegame": 67,
-      "tactics": 31,
-      "errors": 34,
-      "conversion": 28
+      "tactics": 28,
+      "errors": 39,
+      "conversion": 27
     },
     "p25": {
       "opening": 66,
-      "middlegame": 55,
-      "tactics": 2,
-      "errors": 0,
-      "conversion": 9
+      "middlegame": 54,
+      "tactics": 0,
+      "errors": 3,
+      "conversion": 8
     },
     "p75": {
-      "opening": 87,
-      "middlegame": 83,
-      "tactics": 60,
-      "errors": 66,
-      "conversion": 75
+      "opening": 88,
+      "middlegame": 84,
+      "tactics": 56,
+      "errors": 69,
+      "conversion": 74
     },
     "n": {
       "opening": 102,
       "middlegame": 93,
       "tactics": 102,
       "errors": 102,
-      "conversion": 77
+      "conversion": 76
     }
   },
   {
@@ -48,24 +48,24 @@ export const BENCHMARK: BandStats[] = [
     "games": 93,
     "median": {
       "opening": 82,
-      "middlegame": 77,
-      "tactics": 62,
-      "errors": 64,
+      "middlegame": 78,
+      "tactics": 60,
+      "errors": 62,
       "conversion": 50
     },
     "p25": {
-      "opening": 72,
-      "middlegame": 67,
-      "tactics": 42,
-      "errors": 42,
-      "conversion": 22
+      "opening": 73,
+      "middlegame": 68,
+      "tactics": 36,
+      "errors": 43,
+      "conversion": 21
     },
     "p75": {
-      "opening": 91,
-      "middlegame": 85,
-      "tactics": 74,
-      "errors": 79,
-      "conversion": 82
+      "opening": 90,
+      "middlegame": 84,
+      "tactics": 75,
+      "errors": 76,
+      "conversion": 78
     },
     "n": {
       "opening": 93,
@@ -81,32 +81,32 @@ export const BENCHMARK: BandStats[] = [
     "label": "1400–1699",
     "games": 105,
     "median": {
-      "opening": 87,
+      "opening": 86,
       "middlegame": 76,
-      "tactics": 61,
+      "tactics": 59,
       "errors": 63,
-      "conversion": 64
+      "conversion": 57
     },
     "p25": {
-      "opening": 80,
+      "opening": 79,
       "middlegame": 66,
-      "tactics": 44,
-      "errors": 40,
-      "conversion": 23
+      "tactics": 38,
+      "errors": 33,
+      "conversion": 22
     },
     "p75": {
-      "opening": 91,
+      "opening": 90,
       "middlegame": 83,
-      "tactics": 77,
-      "errors": 81,
-      "conversion": 89
+      "tactics": 76,
+      "errors": 77,
+      "conversion": 86
     },
     "n": {
       "opening": 105,
       "middlegame": 105,
       "tactics": 105,
       "errors": 105,
-      "conversion": 71
+      "conversion": 72
     }
   },
   {
@@ -116,23 +116,23 @@ export const BENCHMARK: BandStats[] = [
     "games": 102,
     "median": {
       "opening": 91,
-      "middlegame": 81,
-      "tactics": 70,
-      "errors": 69,
-      "conversion": 68
+      "middlegame": 82,
+      "tactics": 64,
+      "errors": 67,
+      "conversion": 72
     },
     "p25": {
       "opening": 86,
-      "middlegame": 69,
-      "tactics": 47,
-      "errors": 49,
+      "middlegame": 68,
+      "tactics": 43,
+      "errors": 42,
       "conversion": 26
     },
     "p75": {
       "opening": 94,
-      "middlegame": 89,
-      "tactics": 85,
-      "errors": 91,
+      "middlegame": 90,
+      "tactics": 83,
+      "errors": 90,
       "conversion": 94
     },
     "n": {
@@ -150,34 +150,37 @@ export const BENCHMARK: BandStats[] = [
     "games": 110,
     "median": {
       "opening": 96,
-      "middlegame": 88,
+      "middlegame": 90,
       "tactics": 87,
       "errors": 89,
-      "conversion": 85
+      "conversion": 88
     },
     "p25": {
-      "opening": 94,
+      "opening": 93,
       "middlegame": 84,
-      "tactics": 79,
-      "errors": 81,
-      "conversion": 63
+      "tactics": 75,
+      "errors": 76,
+      "conversion": 62
     },
     "p75": {
       "opening": 97,
-      "middlegame": 93,
+      "middlegame": 94,
       "tactics": 94,
       "errors": 100,
-      "conversion": 95
+      "conversion": 96
     },
     "n": {
       "opening": 110,
       "middlegame": 108,
       "tactics": 110,
       "errors": 110,
-      "conversion": 57
+      "conversion": 56
     }
   }
 ];
 
 /** The day the numbers above were measured, so the interface can say so. */
-export const BENCHMARK_BUILT = '2026-10-25';
+export const BENCHMARK_BUILT = '2026-11-29';
+
+/** The engine depth the games behind it were analysed at. */
+export const BENCHMARK_TABLE_DEPTH = 14;

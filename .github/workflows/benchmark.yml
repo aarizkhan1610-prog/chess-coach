@@ -1,0 +1,94 @@
+# Rebuild the "typical for your rating" benchmark on GitHub's machines.
+#
+# The benchmark is a table summarising a few hundred real Lichess games,
+# analysed and scored exactly the way the app scores yours (see
+# data/benchmark-corpus.json.gz and src/coach/benchmark.ts). Analysing them is
+# an hour or more of Stockfish, which is not something a laptop should be
+# doing. Run this instead, from the Actions tab: Benchmark → Run workflow.
+#
+#   rescore    Judge the stored games by the current rules and rebuild the
+#              table. No engine; a couple of minutes. Needed after a change to
+#              the judgement rules (ANALYSIS_VERSION) or to the scoring.
+#   reanalyse  Run Stockfish over every stored game again, at the app's default
+#              depth (BENCHMARK_DEPTH in scripts/corpus.ts), then rescore.
+#              Needed only if that depth changes. Roughly half an hour.
+#   crawl      Fetch more games from Lichess, analyse them, add them to the
+#              stored ones, then rescore. Roughly an hour.
+#
+# The result is checked by the full test suite and opened as a pull request;
+# nothing reaches main or the live site until that is merged.
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do
+        type: choice
+        options: [rescore, reanalyse, crawl]
+        default: rescore
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: benchmark
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Re-analyse the stored games
+        if: inputs.mode == 'reanalyse'
+        run: OUT=data/benchmark-corpus.json.gz SHARDS=$(nproc) npm run benchmark:reanalyse
+
+      - name: Fetch and analyse more games
+        if: inputs.mode == 'crawl'
+        run: npm run benchmark:crawl
+
+      - name: Judge by the current rules and rebuild the table
+        run: npm run build:benchmark
+
+      # The same checks the deploy runs, so the pull request is known good.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data src/coach/benchmark.ts; then
+            echo "Nothing changed: the benchmark already matches." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="benchmark/${{ inputs.mode }}-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add data src/coach/benchmark.ts
+          git commit -m "Rebuild the benchmark (${{ inputs.mode }})"
+          git push origin "$branch"
+          body="Rebuilt by the Benchmark workflow (${{ inputs.mode }}), run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Typecheck and the full test suite passed on the result."
+          # Creating the pull request needs "Allow GitHub Actions to create and
+          # approve pull requests" (Settings → Actions → General). Without it the
+          # branch is still pushed, and the summary links to open one by hand.
+          if gh pr create --base main --head "$branch" --title "Rebuild the benchmark (${{ inputs.mode }})" --body "$body"; then
+            echo "Opened a pull request from \`$branch\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Pushed \`$branch\`. Open the pull request: ${{ github.server_url }}/${{ github.repository }}/compare/main...$branch" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -26,6 +26,18 @@ export interface CorpusEntry {
   game: AnalysedGame;
 }
 
+/**
+ * The depth the stored games are analysed at: the app's default, Balanced.
+ *
+ * It was 12 while the app analyses at 14 by default. Measured on 60 games
+ * (112 scored sides) analysed at 10, 12, 14 and 18, depth barely matters: the
+ * mean per-game shift from depth 14 was under 3 points on every axis, at most
+ * 5% of the spread between players in a band. So one table serves all three
+ * presets — but there is no reason to measure it at a depth the app does not
+ * use by default.
+ */
+export const BENCHMARK_DEPTH = 14;
+
 export const STORED_CORPUS = new URL('../data/benchmark-corpus.json.gz', import.meta.url).pathname;
 
 /** Files ending .gz are read compressed. */
