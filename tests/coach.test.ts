@@ -3,6 +3,7 @@ import { puzzlesFromGame, estimateRating, isCorrectFirstMove, ratingBand, solver
 import { newProgress, review, isDue, selectPuzzles, updateSolverRating } from '../src/coach/srs';
 import { buildPlan, examplesFor, ALL_LESSONS, lessonFor } from '../src/coach/lessons';
 import type { AnalysedGame, AnalysedMove, Color, MotifTag, MoveVerdict, Puzzle } from '../src/types';
+import { MOTIF_TAGS } from '../src/types';
 
 let pass = 0, fail = 0;
 function chk(name: string, got: unknown, want: unknown) {
@@ -246,7 +247,7 @@ ok('beating a harder puzzle gains more',
   const plan = buildPlan(buildProfile(games));
   chk('plan is ordered by cost', plan.map((p) => p.lesson.tag), ['hanging-piece', 'king-safety']);
   ok('plan explains itself', plan[0].reason.includes('1 time'), plan[0].reason);
-  chk('every motif has a lesson', ALL_LESSONS.length, 26);
+  chk('every motif has a lesson', MOTIF_TAGS.filter((t) => !ALL_LESSONS.some((l) => l.tag === t)), []);
   ok('lessonFor resolves', lessonFor('back-rank')?.title.length! > 0);
   const ex = examplesFor(games, 'hanging-piece');
   chk('examples come from the hero moves', ex.map((e) => e.san), ['Nxe5']);

@@ -1,6 +1,6 @@
 import { bootNodeEngine, search, type NodeEngine } from './engine-node';
-import { parsePgn } from '../src/chess/pgn';
-import { analyseGame, type Analyser } from '../src/engine/analyze';
+import { parsePgn, toParsedGame } from '../src/chess/pgn';
+import { analyseGame, rejudgeGame, type Analyser } from '../src/engine/analyze';
 import { findOpening } from '../src/openings';
 import type { PositionAnalysis } from '../src/types';
 
@@ -133,6 +133,36 @@ const DEPTH = 12;
   chk('no blunders in a book line', g.counts.w.blunder === 0 && g.counts.b.blunder === 0);
   chk('book moves carry no motifs', g.moves.every((m) => m.motifs.length === 0));
   chk('a clean game scores high', g.accuracy.w > 90 && g.accuracy.b > 90, `w=${g.accuracy.w} b=${g.accuracy.b}`);
+}
+
+/* ------------------------------------------------------------------ *
+ * Judging again from stored facts gives exactly what analysis gave.
+ *
+ * Stored games are re-judged when the rules change, with no engine; that is
+ * only sound if the two routes agree to the last field on a game nothing has
+ * changed for. A game with clocks, so the rebuilt clock readings are covered,
+ * and with a blunder in time trouble, so they matter.
+ * ------------------------------------------------------------------ */
+{
+  const pgn = `[Event "Test"]
+[White "hero"]
+[Black "rival"]
+[Result "0-1"]
+[TimeControl "60+0"]
+
+1. e4 { [%clk 0:01:00] } e5 { [%clk 0:01:00] } 2. Nf3 { [%clk 0:00:58] } Nc6 { [%clk 0:00:59] }
+3. Bc4 { [%clk 0:00:50] } Nf6 { [%clk 0:00:57] } 4. Ng5 { [%clk 0:00:40] } d5 { [%clk 0:00:55] }
+5. exd5 { [%clk 0:00:30] } Nxd5 { [%clk 0:00:50] } 6. Nxf7 { [%clk 0:00:20] } Kxf7 { [%clk 0:00:45] }
+7. Qf3+ { [%clk 0:00:12] } Ke6 { [%clk 0:00:40] } 8. Nc3 { [%clk 0:00:06] } Ncb4 { [%clk 0:00:35] }
+9. a3 { [%clk 0:00:04] } Nxc2+ { [%clk 0:00:30] } 0-1`;
+  const parsed = parsePgn(pgn).games[0];
+  const g = await analyseGame(analyser, parsed, 'w', { depth: 10, multipv: 3, book: findOpening });
+  const again = rejudgeGame(g);
+  chk('clock readings come back from the time spent',
+    toParsedGame(g).moves.every((m, i) => m.clockSeconds === parsed.moves[i].clockSeconds));
+  const diff = g.moves.findIndex((m, i) => JSON.stringify(m) !== JSON.stringify(again.moves[i]));
+  chk('re-judging a fresh game changes no move', diff === -1, diff === -1 ? '' : `ply ${diff}`);
+  chk('nor any total', JSON.stringify({ ...g, moves: [] }) === JSON.stringify({ ...again, moves: [] }));
 }
 
 engine.quit();

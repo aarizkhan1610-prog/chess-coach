@@ -2,8 +2,8 @@ import { Chess, type Move } from 'chess.js';
 import type {
   Color, Evaluation, MotifTag, MoveVerdict, PieceType, PositionAnalysis, Square,
 } from '../types';
-import { detectMotifs, phaseOf } from '../chess/motifs';
-import { classifyMove, winLossFor } from '../chess/evaluation';
+import { detectMotifs, isSacrifice, phaseOf } from '../chess/motifs';
+import { BRILLIANT_MAX_LOSS, classifyMove, winLossFor } from '../chess/evaluation';
 import {
   PIECE_VALUE, attacksFrom, developedMinors, findPins, findSkewers, forkTargets,
   fileOf, loosePieces, other, pawnStructure, piecesOf, seeMove, seeOnSquare, tryLoad,
@@ -271,7 +271,8 @@ interface Ctx {
 const FALLBACK: Record<MotifTag, string> = {
   'hanging-piece': 'That leaves one of your pieces undefended.',
   'moved-into-attack': 'You moved a piece to a square your opponent attacks.',
-  'missed-material': 'There was free material on the board and this move passed it by.',
+  'missed-material': 'There was material to be won here and this move passed it by.',
+  'allowed-tactic': 'That allows a short combination: a few moves later your opponent comes out with material.',
   'allowed-fork': 'That lets one enemy piece attack two of yours at once.',
   'missed-fork': 'You had a move that attacked two pieces at once.',
   'allowed-pin': 'That lets your opponent pin one of your pieces.',
@@ -797,7 +798,8 @@ export function explainMove(i: ExplainInput): Explanation {
       ? winLossFor(evalBefore, i.before.lines[1].evaluation, mover)
       : null,
     legalMoveCount: beforeC.moves().length,
-    isSacrifice: playedSee <= -1.5 && winLoss < 10,
+    // The same test stored games use, so the live coach and the game review agree on what is brilliant.
+    isSacrifice: winLoss < BRILLIANT_MAX_LOSS && isSacrifice(i.fenBefore, i.playedUci),
     inBook: false,
   });
 

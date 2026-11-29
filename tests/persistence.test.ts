@@ -150,7 +150,8 @@ function backends(opts: { failGames?: () => boolean; failKv?: () => boolean; fai
 /* ---- the analysis version stamped on stored games ---- */
 {
   check('games from before the stamp count as version 1', analysisVersionOf({}) === 1);
-  check('nothing stored today is outdated', outdatedGames([{}, { analysisVersion: ANALYSIS_VERSION }]).length === 0);
+  check('a game judged by the current rules is not outdated', outdatedGames([{ analysisVersion: ANALYSIS_VERSION }]).length === 0);
+  check('an unstamped game is, once the rules have moved on', ANALYSIS_VERSION > 1 && outdatedGames([{}]).length === 1);
   const older = { analysisVersion: ANALYSIS_VERSION - 1 };
   const oldest = { analysisVersion: ANALYSIS_VERSION - 2 };
   const found = outdatedGames([{ analysisVersion: ANALYSIS_VERSION }, older, oldest]);

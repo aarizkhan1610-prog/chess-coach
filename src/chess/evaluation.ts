@@ -55,6 +55,9 @@ export function accuracyFromWinLoss(winLoss: number): number {
   return Math.max(0, Math.min(100, raw));
 }
 
+/** A sacrifice can cost at most this many win-probability points and still be brilliant. */
+export const BRILLIANT_MAX_LOSS = 2;
+
 export interface ClassifyInput {
   winLoss: number;
   winPctBefore: number;
@@ -94,10 +97,19 @@ export function classifyMove(i: ClassifyInput): MoveVerdict {
     else if (verdict === 'inaccuracy') verdict = 'good';
   }
 
-  // Promote genuinely hard-to-find best moves.
-  if (verdict === 'best' && i.secondBestWinLoss !== null && i.secondBestWinLoss >= 20) {
-    verdict = i.isSacrifice ? 'brilliant' : 'great';
-  }
+  /*
+   * Brilliant: giving material away, and being right to. The move must be the
+   * engine's choice or within two points of it, and the game must still have
+   * been in the balance — sacrificing a rook in a position that is already won
+   * or already lost is not a decision anything hangs on.
+   *
+   * It used to require the sacrifice flag, which nothing ever set, so this
+   * verdict could not appear at all.
+   */
+  if (i.isSacrifice && i.winLoss < BRILLIANT_MAX_LOSS && !extreme) return 'brilliant';
+
+  // Great: the only good move, when the next best would have thrown the game away.
+  if (verdict === 'best' && i.secondBestWinLoss !== null && i.secondBestWinLoss >= 20) verdict = 'great';
   return verdict;
 }
 

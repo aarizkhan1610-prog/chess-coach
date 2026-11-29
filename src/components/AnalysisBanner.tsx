@@ -1,4 +1,5 @@
 import { analysisJob, useAnalysisJob } from '../engine/analysisJob';
+import { useUpgrade } from '../engine/upgrade';
 
 /*
  * The analysis, from anywhere in the app.
@@ -11,7 +12,29 @@ import { analysisJob, useAnalysisJob } from '../engine/analysisJob';
  */
 export function AnalysisBanner({ section }: { section: string }) {
   const job = useAnalysisJob();
+  const upgrade = useUpgrade();
   if (section === 'import') return null;
+
+  /*
+   * Quiet, and only while it runs: nothing to do and nothing to decide, but
+   * verdicts and habits may shift as it goes, and that should not look like a
+   * glitch.
+   */
+  if (upgrade.running && !job.running) {
+    return (
+      <div className="banner job-banner" role="status">
+        <div className="job-banner-body">
+          <div className="job-banner-line">
+            <span className="bold">Updating your games to the latest analysis</span>
+            <span className="dim small">{upgrade.done} of {upgrade.total}</span>
+          </div>
+          <div className="progress" aria-hidden>
+            <div style={{ width: `${Math.round((upgrade.done / Math.max(1, upgrade.total)) * 100)}%` }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (job.running) {
     const pct = job.positionsTotal ? Math.min(100, Math.round((job.positionsDone / job.positionsTotal) * 100)) : 0;

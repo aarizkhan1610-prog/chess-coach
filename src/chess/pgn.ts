@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { Color, GameMeta } from '../types';
+import type { AnalysedGame, Color, GameMeta } from '../types';
 
 export interface ParsedMove {
   san: string;
@@ -209,6 +209,33 @@ export function moveTimes(game: ParsedGame): (number | null)[] {
     const spent = before - m.clockSeconds + (tc?.increment ?? 0);
     return spent >= 0 && spent < 7200 ? Math.round(spent * 10) / 10 : null;
   });
+}
+
+/**
+ * An analysed game turned back into the engine's input, for analysing again.
+ *
+ * Everything the parser produced is still on the stored game except the clock
+ * readings, and those come back from the seconds spent on each move: each
+ * side starts on the base time and, move by move, loses what it spent and
+ * gains the increment. The time-trouble check reads the clock, so without this
+ * a re-analysed game would quietly stop being able to say you were short of
+ * time. Where a move's time is unknown, that side's clock is unknown from
+ * there on.
+ */
+export function toParsedGame(game: AnalysedGame): ParsedGame {
+  const timeControl = parseTimeControl(game.meta.timeControl ?? undefined);
+  const clock: Record<Color, number | null> = { w: timeControl?.base ?? null, b: timeControl?.base ?? null };
+  const moves: ParsedMove[] = game.moves.map((m) => {
+    const before = clock[m.color];
+    clock[m.color] = before === null || m.secondsSpent === null || !timeControl
+      ? null
+      : Math.round((before - m.secondsSpent + timeControl.increment) * 10) / 10;
+    return {
+      san: m.san, uci: m.uci, color: m.color, moveNumber: m.moveNumber,
+      fenBefore: m.fenBefore, fenAfter: m.fenAfter, clockSeconds: clock[m.color],
+    };
+  });
+  return { id: game.id, meta: game.meta, startingFen: game.startingFen, moves, timeControl };
 }
 
 /** Which side the named player had, or null when neither name matches. */

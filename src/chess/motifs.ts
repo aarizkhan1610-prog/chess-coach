@@ -4,7 +4,7 @@ import { winPctFor } from './evaluation';
 import {
   PIECE_VALUE, attacksFrom, developedMinors, findPins, findSkewers, forkTargets,
   hasBackRankRisk, heavyMaterial, kingExposure, kingSquare, loosePieces, other,
-  pawnStructure, piecesOf, rankOf, fileOf, seeMove, toSquare,
+  pawnStructure, piecesOf, rankOf, fileOf, seeMove, toSquare, tryLoad, withTurn,
 } from './board';
 
 export interface MotifInput {
@@ -30,7 +30,7 @@ const CAUSE_PRIORITY: MotifTag[] = [
   'allowed-mate', 'missed-mate', 'back-rank',
   'hanging-piece', 'moved-into-attack', 'missed-material',
   'allowed-fork', 'allowed-pin', 'allowed-skewer', 'discovered-attack', 'trapped-piece',
-  'missed-fork', 'missed-pin', 'ignored-threat', 'unsound-sacrifice',
+  'missed-fork', 'missed-pin', 'ignored-threat', 'allowed-tactic', 'unsound-sacrifice',
   'king-safety', 'weak-square', 'bad-trade', 'pawn-structure',
   'premature-queen', 'development', 'lost-the-initiative',
 ];
@@ -238,13 +238,26 @@ export function detectMotifs(i: MotifInput): MotifTag[] {
     causes.add('bad-trade');
   }
 
-  /* ---------------- fallback ---------------- */
+  /*
+   * ---------------- nothing named yet: look further down the lines ----------------
+   *
+   * Everything above looks one move ahead, and a third of real errors are
+   * decided two or three moves later: a pawn that falls after an exchange, a
+   * combination that wins a piece on the third move. The engine's lines say
+   * so directly, so they are played out and the material counted.
+   *
+   * Errors nothing explains are left without a cause. They used to be filed
+   * under "passive play", which made it the most common habit in the app —
+   * a fifth of all the win probability anyone lost — while meaning only that
+   * no rule had matched. They still count everywhere a mistake counts; they
+   * just are not presented as a habit to train.
+   */
   if (!causes.size && i.winLoss >= 10) {
-    const quiet = !before.get(playedTo as never) && !after.inCheck();
-    if (quiet && wpBefore >= 50) causes.add('lost-the-initiative');
-    else if (i.phase === 'opening') causes.add('development');
+    const line = lineMaterial(i.fenBefore, i.playedUci, i.refutationPv, i.bestPv, mover);
+    if (line && line.played <= -LINE_MATERIAL && line.best - line.played >= LINE_MATERIAL) causes.add('allowed-tactic');
+    else if (line && line.best >= LINE_MATERIAL && line.best - line.played >= LINE_MATERIAL) causes.add('missed-material');
+    else if (isForcing(i.bestPv[0], before) && !isForcing(i.playedUci, before)) causes.add('lost-the-initiative');
     else if (i.phase === 'endgame') causes.add('endgame-technique');
-    else causes.add('lost-the-initiative');
   }
 
   /* ---------------- context ---------------- */
@@ -261,6 +274,128 @@ export function detectMotifs(i: MotifInput): MotifTag[] {
   const orderedCauses = CAUSE_PRIORITY.filter((t) => causes.has(t)).slice(0, 2);
   const orderedContext = CONTEXT_TAGS.filter((t) => context.has(t)).slice(0, 2);
   return [...orderedCauses, ...orderedContext];
+}
+
+/** Material, in pawns, that must change hands down a line to count. */
+export const LINE_MATERIAL = 0.8;
+/** How far down each line to look, in plies: three moves each. */
+const LINE_PLIES = 7;
+
+/** Teaching values, so a bishop for a knight is an even trade rather than a gain. */
+const POINTS: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+function materialFor(chess: Chess, side: Color): number {
+  let n = 0;
+  for (const row of chess.board()) for (const p of row) if (p) n += (p.color === side ? 1 : -1) * POINTS[p.type as PieceType];
+  return n;
+}
+
+/**
+ * Material the mover ends up with down each line, from the position before
+ * the move: the played move and the opponent's best reply line, against the
+ * engine's own line.
+ *
+ * Read at the last two plies and the less flattering one kept, so a line cut
+ * off mid-exchange — a capture with the recapture still to come — is not read
+ * as material won or lost.
+ */
+function lineMaterial(
+  fenBefore: string, played: string, reply: string[], best: string[], mover: Color,
+): { played: number; best: number } | null {
+  const follow = (moves: string[]): number | null => {
+    const c = clone(fenBefore);
+    const start = materialFor(c, mover);
+    const readings: number[] = [];
+    for (const uci of moves.slice(0, LINE_PLIES)) {
+      if (!playUci(c, uci)) break;
+      readings.push(materialFor(c, mover) - start);
+    }
+    if (!readings.length) return null;
+    const last = readings.slice(-2);
+    return Math.abs(last[0]) < Math.abs(last[last.length - 1]) ? last[0] : last[last.length - 1];
+  };
+  const p = follow([played, ...reply]);
+  const b = follow(best);
+  return p === null || b === null ? null : { played: p, best: b };
+}
+
+/** A check or a capture: a move the opponent has to answer. */
+function isForcing(uci: string | undefined, before: Chess): boolean {
+  if (!uci) return false;
+  const c = clone(before.fen());
+  const m = playUci(c, uci);
+  return !!m && (!!m.captured || m.flags.includes('e') || c.inCheck());
+}
+
+/** Material a sacrifice must give up, in pawns: an exchange or a piece, not a gambit pawn. */
+export const SACRIFICE_MIN = 1.5;
+
+/**
+ * Whether a move gives material away: after it, the opponent can win at least
+ * SACRIFICE_MIN more than the move itself took, and more than they already
+ * could before it.
+ *
+ * "Win" is the exchange on the square, played out with real legal moves
+ * (`bestCapture`), so a piece that is attacked but properly defended is not
+ * counted. The second condition is what separates a sacrifice from a piece
+ * that was already hanging and is moved to a different hanging square: if the
+ * opponent could already take a knight, offering the same knight elsewhere has
+ * given nothing new.
+ *
+ * This says nothing about whether the sacrifice was any good. That is the
+ * engine's job, and the verdict asks it separately.
+ */
+export function isSacrifice(fenBefore: string, uci: string): boolean {
+  const board = clone(fenBefore);
+  // Out of check there is no "before" to compare with, and what a check
+  // forces you to give up was not offered.
+  if (board.inCheck()) return false;
+  const before = board.fen();
+
+  const move = playUci(board, uci);
+  if (!move) return false;
+  const took =
+    (move.captured ? PIECE_VALUE[move.captured as PieceType] : 0) +
+    (move.promotion ? PIECE_VALUE[move.promotion as PieceType] - PIECE_VALUE.p : 0);
+
+  const offered = bestCapture(board, took + SACRIFICE_MIN, true);
+  if (offered - took < SACRIFICE_MIN) return false;
+
+  // What the opponent could already have won, with the turn handed to them.
+  const flipped = tryLoad(withTurn(before, other(move.color as Color)));
+  const threat = flipped && !flipped.inCheck() ? bestCapture(flipped, offered - 0.5) : 0;
+  return offered > threat + 0.5;
+}
+
+/**
+ * The most the side to move can win by one capture, counting only victims
+ * worth at least `minVictim`.
+ *
+ * An exchange can never win more than the piece it starts by taking, so
+ * captures of anything smaller are not played out at all. With `quick`, two
+ * more shortcuts: an undefended piece is simply won, and a defended one is
+ * only played out when the capturer is worth less than its victim by enough
+ * to matter — otherwise taking it hands the capturer back. That can miss the
+ * rare piece with too few defenders, so it undercounts, never overcounts; it
+ * is used for what a move offers, where missing a sacrifice is the safe
+ * mistake, and not for what was already threatened, where it would not be.
+ */
+function bestCapture(board: Chess, minVictim: number, quick = false): number {
+  let best = 0;
+  const side = board.turn() as Color;
+  for (const c of board.moves({ verbose: true })) {
+    if (!c.captured || c.captured === 'k') continue;
+    const victim = PIECE_VALUE[c.captured as PieceType] + (c.promotion ? PIECE_VALUE[c.promotion as PieceType] - PIECE_VALUE.p : 0);
+    if (victim < minVictim || victim <= best) continue;
+    if (quick) {
+      const defended = board.isAttacked(c.to as never, other(side));
+      if (!defended) { best = victim; continue; }
+      // Defended: they win the victim and lose the capturer, unless the exchange is played out.
+      if (victim - PIECE_VALUE[c.piece as PieceType] < minVictim) continue;
+    }
+    best = Math.max(best, seeMove(board, { from: c.from, to: c.to, promotion: c.promotion }));
+  }
+  return best;
 }
 
 /** Opening / middlegame / endgame from material and move number. */

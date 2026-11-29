@@ -484,6 +484,35 @@ export const TACTICAL_LESSONS: Lesson[] = [
     ],
   },
   {
+    tag: 'allowed-tactic',
+    title: 'Look one reply further',
+    oneLiner: 'The move that loses material is often their second move, not their first.',
+    estMinutes: 6,
+    why: 'Most of the material you drop is not left hanging. It falls two or three moves later, after a capture, a check or a trade you did not follow to the end.',
+    steps: [
+      {
+        kind: 'read',
+        heading: 'Where the material goes',
+        body: [
+          'A piece left undefended is easy to see. What is harder is the exchange that looks even until the last capture, or the check that comes first and wins something behind it.',
+          'These are short combinations: two or three forcing moves, and at the end of them you are a pawn or a piece down.',
+          'You do not need to calculate everything. You need to follow the forcing moves — checks, captures and threats — to where they stop, and count what is left.',
+        ],
+      },
+      {
+        kind: 'checklist',
+        heading: 'Before you play the move',
+        items: [
+          'What are their checks after my move? Their captures? Their threats?',
+          'For each one: what do I have to play, and what do they get next?',
+          'When the captures stop, count the material. Not before.',
+          'If a line ends with me down material, find another move.',
+        ],
+      },
+      { kind: 'drill', heading: 'Drill it', body: 'Positions where the opponent wins material a few moves later.', tags: ['allowed-tactic', 'ignored-threat', 'hanging-piece'], count: 6 },
+    ],
+  },
+  {
     tag: 'unsound-sacrifice',
     title: 'Sacrifice only when you can see the end',
     oneLiner: 'Intuition is not a calculation.',

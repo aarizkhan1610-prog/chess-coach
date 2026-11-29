@@ -3,10 +3,10 @@ import type {
   AnalysedGame, AnalysedMove, Color, Evaluation, MoveVerdict, Phase, PositionAnalysis,
 } from '../types';
 import {
-  TERMINAL, accuracyFromWinLoss, classifyMove, gameAccuracy, winLossFor, winPctFor,
+  BRILLIANT_MAX_LOSS, TERMINAL, accuracyFromWinLoss, classifyMove, gameAccuracy, winLossFor, winPctFor,
 } from '../chess/evaluation';
-import { detectMotifs, phaseOf } from '../chess/motifs';
-import { moveTimes, pvToSan, type ParsedGame } from '../chess/pgn';
+import { detectMotifs, isSacrifice, phaseOf } from '../chess/motifs';
+import { moveTimes, pvToSan, toParsedGame, type ParsedGame } from '../chess/pgn';
 
 /** Anything that can evaluate a position — the worker engine, or a test double. */
 export interface Analyser {
@@ -28,30 +28,10 @@ export interface AnalyseOptions {
   cache?: Map<string, PositionAnalysis>;
 }
 
-/**
- * The version of what analyseGame stores, stamped on every game it produces.
- *
- * Bump it when a change here would store something different for the same
- * game: a new field, a changed verdict threshold, motifs detected differently.
- * Games are kept for good and only ever analysed once, so without a stamp an
- * old game and a new one look alike, and the app cannot tell which games a
- * fix has not reached — or offer to re-analyse just those. Changes to what is
- * worked out from stored games at read time (the profile, the report) need no
- * bump; they apply to every game the moment they ship.
- */
-export const ANALYSIS_VERSION = 1;
-
-/** The version that produced a game. Games from before the stamp are version 1. */
-export function analysisVersionOf(game: Pick<AnalysedGame, 'analysisVersion'>): number {
-  return game.analysisVersion ?? 1;
-}
-
-/** Games a newer analysis would store differently, oldest version first. */
-export function outdatedGames<G extends Pick<AnalysedGame, 'analysisVersion'>>(games: G[]): G[] {
-  return games
-    .filter((g) => analysisVersionOf(g) < ANALYSIS_VERSION)
-    .sort((a, b) => analysisVersionOf(a) - analysisVersionOf(b));
-}
+// The rules version lives in its own small module so the app shell can check
+// stored games against it without loading the whole analysis.
+export { ANALYSIS_VERSION, analysisVersionOf, outdatedGames } from './version';
+import { ANALYSIS_VERSION } from './version';
 
 export class AnalysisCancelled extends Error {
   constructor() {
@@ -74,6 +54,133 @@ const EMPTY_ANALYSIS = (fen: string, evaluation: Evaluation): PositionAnalysis =
   stableFromDepth: 0,
 });
 
+/**
+ * What the engine established about one move, before any judgement.
+ *
+ * Analysis is two stages. The engine stage is slow and fixed: it is what the
+ * search found at that depth. Everything after it — the verdict, the causes,
+ * the accuracy — is judgement, worked out from these facts by rules that keep
+ * improving. Every one of these facts is kept on the stored move, so when the
+ * rules change, stored games are judged again from them (`rejudgeGame`) in
+ * milliseconds, with no engine and no waiting.
+ */
+interface MoveFacts {
+  ply: number;
+  san: string;
+  uci: string;
+  color: Color;
+  moveNumber: number;
+  fenBefore: string;
+  fenAfter: string;
+  evalBefore: Evaluation;
+  evalAfter: Evaluation;
+  bestLineUci: string[];
+  refutationUci: string[];
+  /** The two lines above in notation; worked out once, from the engine's moves. */
+  bestLineSan: string[];
+  refutationSan: string[];
+  secondBestWinLoss: number | null;
+  alternativesSan: string[];
+  stableFromDepth: number;
+  secondsSpent: number | null;
+  clockSeconds: number | null;
+}
+
+interface GameContext {
+  bookPlies: number;
+  timeControlBase: number | null;
+}
+
+/** The judgement stage for one move. */
+function judgeMove(f: MoveFacts, ctx: GameContext): AnalysedMove {
+  const winLoss = winLossFor(f.evalBefore, f.evalAfter, f.color);
+  const winPctBefore = winPctFor(f.evalBefore, f.color);
+  const phase: Phase = phaseOf(f.fenBefore, f.ply);
+  const inBook = f.ply < ctx.bookPlies;
+  const extreme = winPctBefore < 12 || winPctBefore > 88;
+
+  const verdict: MoveVerdict = classifyMove({
+    winLoss,
+    winPctBefore,
+    playedIsBest: f.bestLineUci[0] === f.uci,
+    secondBestWinLoss: f.secondBestWinLoss,
+    legalMoveCount: new Chess(f.fenBefore).moves().length,
+    // Only asked where it could matter: a sacrifice that lost the game is not brilliant.
+    isSacrifice: !inBook && !extreme && winLoss < BRILLIANT_MAX_LOSS && isSacrifice(f.fenBefore, f.uci),
+    inBook,
+  });
+
+  const motifs =
+    winLoss >= 8 && !inBook
+      ? detectMotifs({
+          fenBefore: f.fenBefore,
+          fenAfter: f.fenAfter,
+          playedUci: f.uci,
+          mover: f.color,
+          bestPv: f.bestLineUci,
+          refutationPv: f.refutationUci,
+          evalBefore: f.evalBefore,
+          evalAfter: f.evalAfter,
+          winLoss,
+          phase,
+          secondsSpent: f.secondsSpent,
+          clockRemaining: f.clockSeconds,
+          timeControlBase: ctx.timeControlBase,
+        })
+      : [];
+
+  return {
+    ply: f.ply,
+    moveNumber: f.moveNumber,
+    color: f.color,
+    san: f.san,
+    uci: f.uci,
+    fenBefore: f.fenBefore,
+    fenAfter: f.fenAfter,
+    evalBefore: f.evalBefore,
+    evalAfter: f.evalAfter,
+    winLoss: Math.round(winLoss * 10) / 10,
+    accuracy: Math.round(accuracyFromWinLoss(winLoss) * 10) / 10,
+    verdict,
+    bestSan: f.bestLineSan[0] ?? null,
+    bestLineSan: f.bestLineSan,
+    bestLineUci: f.bestLineUci.slice(0, 10),
+    refutationSan: f.refutationSan,
+    refutationUci: f.refutationUci.slice(0, 10),
+    secondBestWinLoss: f.secondBestWinLoss === null ? null : Math.round(f.secondBestWinLoss * 10) / 10,
+    alternativesSan: f.alternativesSan,
+    phase,
+    motifs,
+    secondsSpent: f.secondsSpent,
+    stableFromDepth: f.stableFromDepth,
+  };
+}
+
+/** The per-game numbers worked out from the judged moves. */
+function summarise(moves: AnalysedMove[]): Pick<AnalysedGame, 'accuracy' | 'accuracyByPhase' | 'counts'> {
+  const byColour = (c: Color) => moves.filter((m) => m.color === c);
+  const samples = (list: AnalysedMove[]) =>
+    list.map((m) => ({ accuracy: m.accuracy, winPctBefore: winPctFor(m.evalBefore, m.color) }));
+  const accuracyOf = (list: AnalysedMove[]) => Math.round(gameAccuracy(samples(list)) * 10) / 10;
+
+  const phases: Phase[] = ['opening', 'middlegame', 'endgame'];
+  const accuracyByPhase = Object.fromEntries(
+    phases.map((p) => [p, {
+      w: accuracyOf(byColour('w').filter((m) => m.phase === p)),
+      b: accuracyOf(byColour('b').filter((m) => m.phase === p)),
+    }]),
+  ) as Record<Phase, { w: number; b: number }>;
+
+  const emptyCounts = (): Record<MoveVerdict, number> => ({
+    brilliant: 0, great: 0, best: 0, good: 0, book: 0,
+    inaccuracy: 0, mistake: 0, blunder: 0, forced: 0,
+  });
+  const counts: Record<Color, Record<MoveVerdict, number>> = { w: emptyCounts(), b: emptyCounts() };
+  for (const m of moves) counts[m.color][m.verdict]++;
+
+  return { accuracy: { w: accuracyOf(byColour('w')), b: accuracyOf(byColour('b')) }, accuracyByPhase, counts };
+}
+
 export async function analyseGame(
   engine: Analyser,
   parsed: ParsedGame,
@@ -83,6 +190,7 @@ export async function analyseGame(
   const multipv = opts.multipv ?? 3;
   const cache = opts.cache ?? new Map<string, PositionAnalysis>();
 
+  /* ---- the engine stage ---- */
   // Every position the game passes through: before each move, plus the final one.
   const fens = [...parsed.moves.map((m) => m.fenBefore), parsed.moves[parsed.moves.length - 1].fenAfter];
   const analyses: PositionAnalysis[] = [];
@@ -106,121 +214,44 @@ export async function analyseGame(
   }
 
   const book = opts.book?.(parsed.moves.map((m) => m.san)) ?? null;
-  const bookPlies = book?.bookPlies ?? 0;
   const times = moveTimes(parsed);
+  const ctx: GameContext = { bookPlies: book?.bookPlies ?? 0, timeControlBase: parsed.timeControl?.base ?? null };
 
-  const moves: AnalysedMove[] = parsed.moves.map((m, i) => {
+  /* ---- the facts, then the judgement ---- */
+  const moves = parsed.moves.map((m, i) => {
     const before = analyses[i];
     const after = analyses[i + 1];
-    const evalBefore = before.lines[0]?.evaluation ?? { cp: 0, mate: null };
-    const evalAfter = after.lines[0]?.evaluation ?? { cp: 0, mate: null };
-
-    const winLoss = winLossFor(evalBefore, evalAfter, m.color);
-    const bestLineUci = before.lines[0]?.pv ?? [];
-    const refutationUci = after.lines[0]?.pv ?? [];
-    const playedIsBest = bestLineUci[0] === m.uci;
-
-    // How much worse the engine's second choice would have been.
+    const top = before.lines[0];
     const second = before.lines[1];
-    const secondBestWinLoss =
-      second && before.lines[0]
-        ? Math.max(0, winPctFor(before.lines[0].evaluation, m.color) - winPctFor(second.evaluation, m.color))
-        : null;
-
-    // Moves that were roughly as good — accepted as alternate puzzle solutions.
-    const alternativesSan = before.lines
-      .slice(1)
-      .filter((l) => before.lines[0] && winPctFor(before.lines[0].evaluation, m.color) - winPctFor(l.evaluation, m.color) <= 5)
-      .map((l) => pvToSan(m.fenBefore, l.pv, 1)[0])
-      .filter((s): s is string => Boolean(s));
-
-    const board = new Chess(m.fenBefore);
-    const legalMoveCount = board.moves().length;
-    const phase: Phase = phaseOf(m.fenBefore, i);
-    const inBook = i < bookPlies;
-
-    const verdict: MoveVerdict = classifyMove({
-      winLoss,
-      winPctBefore: winPctFor(evalBefore, m.color),
-      playedIsBest,
-      secondBestWinLoss,
-      legalMoveCount,
-      isSacrifice: false,
-      inBook,
-    });
-
-    const motifs =
-      winLoss >= 8 && !inBook
-        ? detectMotifs({
-            fenBefore: m.fenBefore,
-            fenAfter: m.fenAfter,
-            playedUci: m.uci,
-            mover: m.color,
-            bestPv: bestLineUci,
-            refutationPv: refutationUci,
-            evalBefore,
-            evalAfter,
-            winLoss,
-            phase,
-            secondsSpent: times[i],
-            clockRemaining: m.clockSeconds,
-            timeControlBase: parsed.timeControl?.base ?? null,
-          })
-        : [];
-
-    return {
+    return judgeMove({
       ply: i,
-      moveNumber: m.moveNumber,
-      color: m.color,
       san: m.san,
       uci: m.uci,
+      color: m.color,
+      moveNumber: m.moveNumber,
       fenBefore: m.fenBefore,
       fenAfter: m.fenAfter,
-      evalBefore,
-      evalAfter,
-      winLoss: Math.round(winLoss * 10) / 10,
-      accuracy: Math.round(accuracyFromWinLoss(winLoss) * 10) / 10,
-      verdict,
-      bestSan: bestLineUci.length ? pvToSan(m.fenBefore, bestLineUci, 1)[0] ?? null : null,
-      bestLineSan: pvToSan(m.fenBefore, bestLineUci, 8),
-      bestLineUci: bestLineUci.slice(0, 10),
-      refutationSan: pvToSan(m.fenAfter, refutationUci, 6),
-      refutationUci: refutationUci.slice(0, 10),
-      secondBestWinLoss: secondBestWinLoss === null ? null : Math.round(secondBestWinLoss * 10) / 10,
-      alternativesSan,
-      phase,
-      motifs,
-      secondsSpent: times[i],
+      evalBefore: top?.evaluation ?? { cp: 0, mate: null },
+      evalAfter: after.lines[0]?.evaluation ?? { cp: 0, mate: null },
+      bestLineUci: top?.pv ?? [],
+      refutationUci: after.lines[0]?.pv ?? [],
+      bestLineSan: pvToSan(m.fenBefore, top?.pv ?? [], 8),
+      refutationSan: pvToSan(m.fenAfter, after.lines[0]?.pv ?? [], 6),
+      // How much worse the engine's second choice would have been.
+      secondBestWinLoss: second && top
+        ? Math.max(0, winPctFor(top.evaluation, m.color) - winPctFor(second.evaluation, m.color))
+        : null,
+      // Moves that were roughly as good — accepted as alternate puzzle solutions.
+      alternativesSan: before.lines
+        .slice(1)
+        .filter((l) => top && winPctFor(top.evaluation, m.color) - winPctFor(l.evaluation, m.color) <= 5)
+        .map((l) => pvToSan(m.fenBefore, l.pv, 1)[0])
+        .filter((s): s is string => Boolean(s)),
       stableFromDepth: before.stableFromDepth,
-    };
+      secondsSpent: times[i],
+      clockSeconds: m.clockSeconds,
+    }, ctx);
   });
-
-  /* ---- aggregates ---- */
-  const byColour = (c: Color) => moves.filter((m) => m.color === c);
-  const samples = (list: AnalysedMove[]) =>
-    list.map((m) => ({ accuracy: m.accuracy, winPctBefore: winPctFor(m.evalBefore, m.color) }));
-  const accuracy = {
-    w: Math.round(gameAccuracy(samples(byColour('w'))) * 10) / 10,
-    b: Math.round(gameAccuracy(samples(byColour('b'))) * 10) / 10,
-  };
-
-  const phases: Phase[] = ['opening', 'middlegame', 'endgame'];
-  const accuracyByPhase = Object.fromEntries(
-    phases.map((p) => [
-      p,
-      {
-        w: Math.round(gameAccuracy(samples(byColour('w').filter((m) => m.phase === p))) * 10) / 10,
-        b: Math.round(gameAccuracy(samples(byColour('b').filter((m) => m.phase === p))) * 10) / 10,
-      },
-    ]),
-  ) as Record<Phase, { w: number; b: number }>;
-
-  const emptyCounts = (): Record<MoveVerdict, number> => ({
-    brilliant: 0, great: 0, best: 0, good: 0, book: 0,
-    inaccuracy: 0, mistake: 0, blunder: 0, forced: 0,
-  });
-  const counts: Record<Color, Record<MoveVerdict, number>> = { w: emptyCounts(), b: emptyCounts() };
-  for (const m of moves) counts[m.color][m.verdict]++;
 
   return {
     id: parsed.id,
@@ -229,15 +260,49 @@ export async function analyseGame(
     moves,
     openingId: book?.id ?? null,
     openingName: book?.name ?? null,
-    bookPlies,
-    accuracy,
-    accuracyByPhase,
-    counts,
+    bookPlies: ctx.bookPlies,
+    ...summarise(moves),
     depth: opts.depth,
     analysedAt: Date.now(),
     analysisVersion: ANALYSIS_VERSION,
     startingFen: parsed.startingFen,
   };
+}
+
+/**
+ * A stored game judged again by the current rules, with no engine.
+ *
+ * The engine's findings are kept on every stored move, so a better verdict
+ * rule or a new cause detector reaches games analysed months ago the moment it
+ * ships. Clock readings are rebuilt from the time spent (see `toParsedGame`),
+ * so the time-trouble check still has them. The only inputs not kept exactly
+ * are the second-best gap, stored to a tenth, which can move a verdict that
+ * sat within a twentieth of a point of a threshold.
+ */
+export function rejudgeGame(game: AnalysedGame): AnalysedGame {
+  const parsed = toParsedGame(game);
+  const ctx: GameContext = { bookPlies: game.bookPlies, timeControlBase: parsed.timeControl?.base ?? null };
+  const moves = game.moves.map((m, i) => judgeMove({
+    ply: m.ply,
+    san: m.san,
+    uci: m.uci,
+    color: m.color,
+    moveNumber: m.moveNumber,
+    fenBefore: m.fenBefore,
+    fenAfter: m.fenAfter,
+    evalBefore: m.evalBefore,
+    evalAfter: m.evalAfter,
+    bestLineUci: m.bestLineUci,
+    refutationUci: m.refutationUci,
+    bestLineSan: m.bestLineSan,
+    refutationSan: m.refutationSan,
+    secondBestWinLoss: m.secondBestWinLoss,
+    alternativesSan: m.alternativesSan,
+    stableFromDepth: m.stableFromDepth,
+    secondsSpent: m.secondsSpent,
+    clockSeconds: parsed.moves[i].clockSeconds,
+  }, ctx));
+  return { ...game, moves, ...summarise(moves), analysisVersion: ANALYSIS_VERSION };
 }
 
 /** Positions to evaluate for a batch — used to show a realistic progress bar. */

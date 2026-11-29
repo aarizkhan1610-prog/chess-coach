@@ -46,6 +46,7 @@ export const MOTIF_TAGS = [
   'missed-mate',
   'allowed-mate',
   'ignored-threat',
+  'allowed-tactic',
   'unsound-sacrifice',
   // Positional / strategic
   'king-safety',
@@ -74,7 +75,7 @@ export interface MotifMeta {
 export const MOTIF_META: Record<MotifTag, MotifMeta> = {
   'hanging-piece':        { tag: 'hanging-piece',        label: 'Leaving pieces undefended',   short: 'Hanging pieces',      family: 'tactics' },
   'moved-into-attack':    { tag: 'moved-into-attack',    label: 'Moving a piece to an attacked square', short: 'Moved into attack', family: 'tactics' },
-  'missed-material':      { tag: 'missed-material',      label: 'Missing free material',        short: 'Missed material',     family: 'tactics' },
+  'missed-material':      { tag: 'missed-material',      label: 'Missing chances to win material', short: 'Missed material', family: 'tactics' },
   'allowed-fork':         { tag: 'allowed-fork',         label: 'Allowing forks',               short: 'Allowed fork',        family: 'tactics' },
   'missed-fork':          { tag: 'missed-fork',          label: 'Missing your own forks',        short: 'Missed fork',         family: 'tactics' },
   'allowed-pin':          { tag: 'allowed-pin',          label: 'Walking into pins',            short: 'Allowed pin',         family: 'tactics' },
@@ -86,6 +87,7 @@ export const MOTIF_META: Record<MotifTag, MotifMeta> = {
   'missed-mate':          { tag: 'missed-mate',          label: 'Missing forced mates',         short: 'Missed mate',         family: 'tactics' },
   'allowed-mate':         { tag: 'allowed-mate',         label: 'Allowing forced mates',        short: 'Allowed mate',        family: 'tactics' },
   'ignored-threat':       { tag: 'ignored-threat',       label: "Ignoring the opponent's threat", short: 'Ignored threat',    family: 'tactics' },
+  'allowed-tactic':       { tag: 'allowed-tactic',       label: 'Walking into short combinations', short: 'Allowed tactic', family: 'tactics' },
   'unsound-sacrifice':    { tag: 'unsound-sacrifice',    label: 'Unsound sacrifices',           short: 'Bad sacrifice',       family: 'tactics' },
   'king-safety':          { tag: 'king-safety',          label: 'King safety',                  short: 'King safety',         family: 'strategy' },
   'pawn-structure':       { tag: 'pawn-structure',       label: 'Damaging your pawn structure', short: 'Pawn structure',      family: 'strategy' },

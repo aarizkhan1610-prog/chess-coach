@@ -5,6 +5,7 @@ import { useRoute, Spinner } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileTabBar } from './components/MobileTabBar';
 import { AnalysisBanner } from './components/AnalysisBanner';
+import { upgradeStoredGames } from './engine/upgrade';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { requestPersistence } from './state/pwa';
 import { downloadBackup } from './state/backup';
@@ -178,6 +179,9 @@ export default function App() {
   }, [toggleNav]);
 
   const weaknessCount = profileOf(games).weaknesses.length;
+
+  // Games judged by older rules are judged again, once, in the background.
+  useEffect(() => { if (hydrated) upgradeStoredGames(); }, [hydrated]);
 
   // Once there is something worth keeping, ask the browser to keep it.
   const hasGames = games.length > 0;
